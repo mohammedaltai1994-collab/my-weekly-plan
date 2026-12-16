@@ -237,7 +237,9 @@ function loadScript(src) {
 return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("تعذر تحميل المكتبة — تأكد من الإنترنت")); document.head.appendChild(s); });
 }
 const initials = n => String(n || "").replace(/^\s*د\.?\s*/, "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "؟";
-const ROLE_AR = { rep: "مندوب", manager: "مدير", admin: "أدمن" };
+const ROLE_AR = { rep: "مندوب", manager: "مدير", admin: "أدمن", viewer: "مشرف" };
+const seesAll = () => S.me && (S.me.role === "admin" || S.me.role === "viewer" || !!S.me.sees_all);
+const canUpload = r => S.me.role === "admin" || (S.me.role === "manager" && (!r || r.manager_id === S.me.id));
 /* ---------------- قواعد البلان (نفس القواعد الموجودة بقاعدة البيانات) ---------------- */
 function editableDate(plan, ws, date) {
 const t = D.today();
@@ -352,6 +354,62 @@ return api;
 طبقة البيانات — الوضع التجريبي (بالذاكرة، تنمسح وية تحديث الصفحة)
 ===================================================================== */
 function demoApi() { throw new Error("demo disabled"); }
+function seedDemo() {
+let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+const pick = a => a[Math.floor(rnd() * a.length)];
+// الفريق الحقيقي (Central Region) — الأطباء والصيدليات بالنسخة التجريبية وهمية
+const TEAM = [
+["manager1","Manager One","manager",null,"Baghdad"],
+["rep1","Rep One","rep","manager1","Baghdad"],["rep2","Rep Two","rep","manager1","Baghdad"]
+];
+const profiles = [{ id: "admin", code: "admin", full_name: "Admin", role: "admin", manager_id: null, area: "Central Region", active: true }]
+.concat(TEAM.map(([code, name, role, mgr, prov]) => ({ id: code, code, full_name: name, role, manager_id: mgr, area: prov, active: true })));
+const first = ["أحمد","سارة","محمد","هدى","علي","مريم","حسين","رغد","كرار","آيات","عمر","شهد","ياسر","دعاء","مهند","فاطمة","زيد","رنا","باسم","سجى","ليث","إسراء"];
+const fam = ["الربيعي","الجبوري","العبيدي","التميمي","الخفاجي","الدليمي","الموسوي","السامرائي","الزبيدي","الشمري","الكبيسي","العزاوي","الحلي","البياتي","الساعدي","الكعبي"];
+const spec = ["باطنية","أطفال","نسائية","قلبية","جلدية","عظام","أنف وأذن وحنجرة","عيون","أعصاب","طب عام","مفاصل","جملة عصبية"];
+const phN = ["الشفاء","الحياة","النور","الرحمة","الأمل","دجلة","السلام","الفرات","ابن سينا","الرازي","الزهراء","الهدى"];
+const AREAS = {
+Baghdad: ["المنصور","اليرموك","الكرادة","زيونة","الحارثية","الأعظمية"], Anbar: ["الرمادي","الفلوجة","هيت"],
+Diyala: ["بعقوبة","المقدادية","الخالص"], Babil: ["الحلة","المسيب","المحاويل"],
+Karbala: ["كربلاء المركز","الهندية","الحسينية"], Najaf: ["النجف المركز","الكوفة","المناذرة"]
+};
+const doctors = [], pharmacies = [], plans = [], items = [], changes = [];
+for (const r of profiles.filter(p => p.role === "rep")) {
+const areas = AREAS[r.area] || AREAS.Baghdad;
+const ph = phN.slice().sort(() => rnd() - .5).slice(0, 9).map((n, i) => ({ id: r.id + "~p" + i, rep_id: r.id, name: "صيدلية " + n, area: pick(areas) }));
+pharmacies.push(...ph);
+const used = new Set();
+for (let i = 0; i < 20; i++) {
+let n; do n = "د. " + pick(first) + " " + pick(fam); while (used.has(n)); used.add(n);
+const p = ph[i % ph.length];   // بعض الصيدليات مرتبطة بأكثر من طبيب
+doctors.push({ id: r.id + "~d" + i, rep_id: r.id, name: n, specialty: pick(spec), area: p.area, pharmacy_id: p.id });
+}
+}
+const ws = D.defaultWeek();
+const fill = (repId, status, perDay, lateHours) => {
+const plan = { id: "pl_" + repId, rep_id: repId, week_start: ws, status, submitted_at: null };
+if (status === "submitted") plan.submitted_at = new Date(D.deadline(ws).getTime() + (lateHours * 3600e3)).toISOString();
+plans.push(plan);
+const docs = doctors.filter(d => d.rep_id === repId);
+perDay.forEach((cnt, d) => { for (let k = 0; k < cnt; k++) {
+const doc = docs[(d * 6 + k) % docs.length];
+items.push({ id: plan.id + "_" + d + "_" + k, plan_id: plan.id, rep_id: repId, visit_date: D.add(ws, d), doctor_id: doc.id, pharmacy_id: doc.pharmacy_id, created_at: plan.submitted_at || new Date().toISOString() });
+} });
+return plan;
+};
+const FULL = [6, 6, 6, 6, 6, 6];
+// حالات متنوعة حتى تبين الشاشات
+fill("rep1", "draft", [6, 4], 0);
+const pS = fill("rep2", "submitted", FULL, -5);
+const nm = id => doctors.find(d => d.id === id).name;
+changes.push({ id: "c1", plan_id: pS.id, rep_id: "rep2", action: "remove", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d4"), changed_at: new Date(Date.now() - 3 * 3600e3).toISOString() });
+changes.push({ id: "c2", plan_id: pS.id, rep_id: "rep2", action: "add", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d19"), changed_at: new Date(Date.now() - 3 * 3600e3 + 60e3).toISOString() });
+for (const d of doctors) { d.class = pick(["A","B","B","C"]); d.source = "list"; d.active = true; }
+const lists = [];
+const m0 = D.monthStart(D.today());
+profiles.filter(p => p.role === "rep").forEach((p, i) => { if (i % 3 !== 2) lists.push({ rep_id: p.id, month: m0, status: i % 3 ? "no_change" : "uploaded", doctors_count: 20, added: i % 3 ? 0 : 3, removed: i % 3 ? 0 : 1, created_at: new Date().toISOString() }); });
+return { profiles, doctors, pharmacies, plans, items, changes, lists };
+}
 /* =====================================================================
 الحالة والواجهة
 ===================================================================== */
@@ -590,7 +648,7 @@ const idx = weekDates(S.ws).indexOf(D.today()); S.dashDay = idx >= 0 ? idx : 0;
 }
 function repsInScope() {
 let reps = S.team.filter(p => p.role === "rep" && p.active !== false);
-if (S.me.role === "manager") reps = reps.filter(r => r.manager_id === S.me.id);
+if (S.me.role === "manager" && !S.me.sees_all) reps = reps.filter(r => r.manager_id === S.me.id);
 if (S.mgr) reps = reps.filter(r => r.manager_id === S.mgr);
 return reps.sort((a, b) => a.full_name.localeCompare(b.full_name, "ar"));
 }
@@ -611,7 +669,7 @@ const qn = norm(S.repQ);
 const shown = sums.filter(s => !qn || norm(s.r.full_name).includes(qn) || norm(s.r.code).includes(qn));
 const managers = S.team.filter(p => p.role === "manager");
 const tools = `<div class="tools">
-${S.me.role === "admin" ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
+${seesAll() ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
 <label class="fld"><input id="repQ" type="search" placeholder="🔍 ابحث عن مندوب" value="${esc(S.repQ)}"></label>
 <button class="btn ghost" data-act="export">⬇ Excel</button></div>`;
 let body;
@@ -622,7 +680,7 @@ body = `<div class="reps">${shown.map(s => {
 const n = s.items.length;
 return `<button class="rep" data-act="openRep" data-id="${s.r.id}"><span class="av">${esc(initials(s.r.full_name))}</span>
 <span class="mid"><div class="nm">${esc(s.r.full_name)}</div>
-<div class="sub"><bdi>${esc(s.r.area || s.r.code)}</bdi>${S.me.role === "admin" ? " · <bdi>" + esc(mgrName(s.r.manager_id)) + "</bdi>" : ""} · ${n}/36 طبيب</div>
+<div class="sub"><bdi>${esc(s.r.area || s.r.code)}</bdi>${seesAll() ? " · <bdi>" + esc(mgrName(s.r.manager_id)) + "</bdi>" : ""} · ${n}/36 طبيب</div>
 <div class="prog"><i style="width:${Math.min(100, n / 36 * 100)}%"></i></div></span>
 <span class="end"><span class="pill ${s.st.c}">${s.st.t}</span>${s.changes.length ? `<span class="chg">✎ ${s.changes.length} تعديل</span>` : ""}</span></button>`;
 }).join("") || `<div class="empty">ماكو مندوبين</div>`}</div>`;
@@ -741,18 +799,18 @@ return `<button class="back" data-act="view" data-v="list">→ رجوع</button>
 <div class="hint">ارفع ملف Excel بيه عمود <b>Doctor Name</b> وعمود <b>Class</b> (A/B/C)، وتكدر تضيف <b>Specialty</b> و<b>Area</b> و<b>Pharmacy</b>.
 إذا الملف بيه عمود <b>Rep Name</b> أو كل مندوب بشيت باسمه، ينوزع تلقائياً على المندوبين. وإذا اللستة نفسها ما تغيرت، دوس <b>ماكو تحديث</b>.</div>
 <div class="tools">
-${S.me.role === "admin" ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
-<button class="btn" data-act="uploadAll">⬆ رفع ملف Excel</button></div>
+${seesAll() ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
+${!canUpload() ? "" : `<button class="btn" data-act="uploadAll">⬆ رفع ملف Excel</button>`}</div>
 <div class="reps">${reps.map(r => {
 const l = S.lists.find(x => x.rep_id === r.id), n = S.docCount[r.id] || 0;
 const st = l ? (l.status === "uploaded" ? `<span class="pill p-ok">✓ انرفعت${l.added || l.removed ? ` · +${l.added} −${l.removed}` : ""}</span>` : `<span class="pill p-ok">✓ ماكو تحديث</span>`)
 : `<span class="pill ${late ? "p-bad" : "p-warn"}">${late ? "متأخرة" : "بالانتظار"}</span>`;
 return `<div class="lrow"><span class="av">${esc(initials(r.full_name))}</span>
 <div class="mid"><div style="font-weight:700">${esc(r.full_name)}</div>
-<div style="font-size:12px;color:var(--muted)"><bdi>${esc(r.area || "")}</bdi>${S.me.role === "admin" ? " · <bdi>" + esc(mgrName(r.manager_id)) + "</bdi>" : ""} · ${n} طبيب باللستة الحالية</div>
+<div style="font-size:12px;color:var(--muted)"><bdi>${esc(r.area || "")}</bdi>${seesAll() ? " · <bdi>" + esc(mgrName(r.manager_id)) + "</bdi>" : ""} · ${n} طبيب باللستة الحالية</div>
 <div style="margin-top:5px">${st}</div></div>
-<div class="acts"><button class="btn ghost sm" data-act="uploadRep" data-id="${r.id}">⬆ رفع</button>
-${n ? `<button class="btn ghost sm" data-act="noChange" data-id="${r.id}">ماكو تحديث</button>` : ""}</div></div>`;
+${!canUpload(r) ? "" : `<div class="acts"><button class="btn ghost sm" data-act="uploadRep" data-id="${r.id}">⬆ رفع</button>
+${n ? `<button class="btn ghost sm" data-act="noChange" data-id="${r.id}">ماكو تحديث</button>` : ""}</div>`}</div>`;
 }).join("") || `<div class="empty">ماكو مندوبين</div>`}</div>`;
 }
 async function loadXlsx() {
@@ -844,16 +902,18 @@ const people = S.team.filter(p => p.role !== "admin" && (!qn || norm(p.full_name
 const managers = people.filter(p => p.role === "manager").sort((a, b) => a.full_name.localeCompare(b.full_name));
 const row = p => `<div class="lrow" style="${p.active === false ? "opacity:.55" : ""}"><span class="av">${esc(initials(p.full_name))}</span>
 <div class="mid"><div style="font-weight:700">${esc(p.full_name)} ${p.active === false ? `<span class="pill p-bad">موقوف</span>` : ""}</div>
-<div style="font-size:12px;color:var(--muted)"><bdi>${esc(p.code)}</bdi> · ${p.role === "manager" ? "مدير" : "مندوب · <bdi>" + esc(mgrName(p.manager_id)) + "</bdi>"}${p.area ? " · <bdi>" + esc(p.area) + "</bdi>" : ""}</div></div>
+<div style="font-size:12px;color:var(--muted)"><bdi>${esc(p.code)}</bdi> · ${p.role === "manager" ? "مدير" : p.role === "viewer" ? "مشرف — يشوف الكل" : "مندوب · <bdi>" + esc(mgrName(p.manager_id)) + "</bdi>"}${p.area ? " · <bdi>" + esc(p.area) + "</bdi>" : ""}</div></div>
 <div class="acts"><button class="btn ghost sm" data-act="editUser" data-id="${p.id}">✎ تعديل</button></div></div>`;
 const groups = managers.map(m => {
 const reps = people.filter(r => r.role === "rep" && r.manager_id === m.id).sort((a, b) => a.full_name.localeCompare(b.full_name));
 return `<div class="section-t"><bdi>${esc(m.full_name)}</bdi> — ${reps.filter(r => r.active !== false).length} مندوب</div><div class="reps">${row(m)}${reps.map(row).join("")}</div>`;
 }).join("");
 const orphans = people.filter(r => r.role === "rep" && !managers.some(m => m.id === r.manager_id));
+const viewers = people.filter(r => r.role === "viewer").sort((a, b) => a.full_name.localeCompare(b.full_name));
 return `<button class="back" data-act="view" data-v="list">→ رجوع</button>
 <div class="tools" style="margin-top:8px"><label class="fld"><input id="teamQ" type="search" placeholder="🔍 ابحث بالاسم أو الكود" value="${esc(S.teamQ || "")}"></label>
 <button class="btn" data-act="addUser">＋ إضافة شخص</button></div>
+${viewers.length ? `<div class="section-t">المشرفين — يشوفون كل المندوبين (${viewers.length})</div><div class="reps">${viewers.map(row).join("")}</div>` : ""}
 ${groups}${orphans.length ? `<div class="section-t">بدون مدير</div><div class="reps">${orphans.map(row).join("")}</div>` : ""}
 ${!people.length ? `<div class="empty">ماكو نتائج</div>` : ""}`;
 }
@@ -861,8 +921,8 @@ function userForm(p) {
 const managers = S.team.filter(x => x.role === "manager" && x.active !== false && (!p || x.id !== p.id));
 const isAdmin = p && p.role === "admin";
 return `<label class="fld"><span>الاسم بالإنكليزي *</span><input name="name" required dir="ltr" value="${esc(p ? p.full_name : "")}" placeholder="e.g. Ahmed Salim"></label>
-${isAdmin ? "" : `<label class="fld"><span>الدور</span><select name="role" id="roleSel"><option value="rep" ${!p || p.role === "rep" ? "selected" : ""}>مندوب (Medical Rep)</option><option value="manager" ${p && p.role === "manager" ? "selected" : ""}>مدير (FLM / Team Leader)</option></select></label>
-<label class="fld" id="mgrFld" style="${p && p.role === "manager" ? "display:none" : ""}"><span>المدير</span><select name="manager"><option value="">— اختار —</option>${managers.map(m => `<option value="${m.id}" ${p && p.manager_id === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>`}
+${isAdmin ? "" : `<label class="fld"><span>الدور</span><select name="role" id="roleSel"><option value="rep" ${!p || p.role === "rep" ? "selected" : ""}>مندوب (Medical Rep)</option><option value="manager" ${p && p.role === "manager" ? "selected" : ""}>مدير (FLM / Team Leader)</option><option value="viewer" ${p && p.role === "viewer" ? "selected" : ""}>مشرف (يشوف كل المندوبين والبلانات)</option></select></label>
+<label class="fld" id="mgrFld" style="${p && p.role !== "rep" ? "display:none" : ""}"><span>المدير</span><select name="manager"><option value="">— اختار —</option>${managers.map(m => `<option value="${m.id}" ${p && p.manager_id === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>`}
 <label class="fld"><span>المحافظة</span><input name="area" list="provList" dir="ltr" value="${esc(p ? p.area || "" : "")}"></label>
 <datalist id="provList">${PROVINCES.map(x => `<option value="${x}">`).join("")}</datalist>`;
 }
