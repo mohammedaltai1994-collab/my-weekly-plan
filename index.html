@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My Weekly Plan</title>
+<meta name="claude:search" content="A mobile web app for medical reps to build their weekly visit plan, Saturday to Thursday, six doctors a day each with a linked pharmacy. Reps search and add doctors per day; managers and admins see each rep's plan, submission status and edits. Arabic, right-to-left, teal header with day tabs and counters. Similar to a field-force call planner.">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Weekly Plan">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{
+--pri:#0f766e; --pri2:#14b8a6; --pri-soft:#e6f6f4;
+--bg:#f3f5f7; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e5e9ef;
+--ok:#16a34a; --ok-soft:#e8f7ee; --warn:#b45309; --warn-soft:#fdf3e4;
+--bad:#dc2626; --bad-soft:#fdecec; --grey-soft:#eef1f4;
+--r:14px; --sh:0 1px 2px rgba(15,23,42,.06),0 2px 8px rgba(15,23,42,.05);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Geeza Pro",Tahoma,sans-serif;font-size:15px;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.wrap{max-width:620px;margin:0 auto;padding:0 12px 120px}
+.wrap.wide{max-width:980px}
+.top{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.top-in{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.brand{font-weight:800;font-size:17px;letter-spacing:.2px;display:flex;align-items:center;gap:8px;direction:ltr}
+.brand svg{flex:none}
+.who{margin-inline-start:auto;font-size:13px;opacity:.95;display:flex;align-items:center;gap:8px}
+.who button{color:#fff;background:rgba(255,255,255,.16);padding:5px 10px;border-radius:999px;font-size:12px}
+.weekbar{display:flex;align-items:center;gap:8px;margin:12px 0 8px}
+.weekbar .nav{width:38px;height:38px;border-radius:12px;background:var(--card);box-shadow:var(--sh);font-size:20px;line-height:1;flex:none}
+.weekbar .nav:disabled{opacity:.35}
+.weekbar .mid{flex:1;text-align:center}
+.weekbar .lbl{font-size:12px;color:var(--muted)}
+.weekbar .rng{font-weight:700}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-warn{background:var(--warn-soft);color:var(--warn)}
+.p-bad{background:var(--bad-soft);color:var(--bad)} .p-grey{background:var(--grey-soft);color:var(--muted)}
+.p-pri{background:var(--pri-soft);color:var(--pri)}
+.note{font-size:13px;color:var(--muted);text-align:center;margin:0 0 10px}
+.note.bad{color:var(--bad);font-weight:600}
+.days{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px}
+.day{background:var(--card);border-radius:12px;padding:7px 2px 6px;box-shadow:var(--sh);text-align:center;border:2px solid transparent;position:relative}
+.day .dn{font-size:12px;font-weight:700}
+.day .dd{font-size:11px;color:var(--muted)}
+.day .dc{margin-top:3px;font-size:11px;font-weight:800;border-radius:999px;padding:1px 0;background:var(--grey-soft);color:var(--muted)}
+.day .dc.full{background:var(--ok-soft);color:var(--ok)}
+.day.on{border-color:var(--pri)}
+.day.today::after{content:"";position:absolute;top:5px;inset-inline-end:6px;width:6px;height:6px;border-radius:50%;background:var(--pri2)}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:14px}
+.dayhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dayhead h2{font-size:17px;margin:0}
+.meters{margin-inline-start:auto;display:flex;gap:6px}
+.search{position:relative;margin-bottom:12px}
+.search input{width:100%;height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 44px 0 14px;font-size:16px;background:#fbfcfd;outline:none}
+.search input:focus{border-color:var(--pri);background:#fff}
+.search .ic{position:absolute;top:13px;right:14px;color:var(--muted);pointer-events:none}
+.results{margin-top:6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:360px;overflow-y:auto;background:#fff}
+.results:empty{display:none}
+.res{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:10px 12px;border-bottom:1px solid var(--line)}
+.res:last-child{border-bottom:0}
+.res:active{background:var(--pri-soft)}
+.res[disabled]{opacity:.5;cursor:default}
+.res .nm{font-weight:700}
+.res .sub{font-size:12px;color:var(--muted)}
+.res .tags{margin-inline-start:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.res .why{font-size:11px;color:var(--bad);font-weight:600}
+.res.add{color:var(--pri);font-weight:700;justify-content:center}
+.plus{width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:20px;line-height:1;flex:none}
+.res[disabled] .plus{background:var(--muted)}
+.picked{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pk{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#fafbfc;border:1px solid var(--line)}
+.num{width:28px;height:28px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.pk .nm{font-weight:700}
+.pk .sub{font-size:12px;color:var(--muted)}
+.pk .ph{font-size:12px;color:var(--pri);font-weight:600}
+.rm{margin-inline-start:auto;width:34px;height:34px;border-radius:10px;color:var(--bad);background:var(--bad-soft);font-size:16px;flex:none}
+.empty{text-align:center;color:var(--muted);padding:18px 8px;font-size:14px}
+.lock{background:var(--grey-soft);color:var(--muted);border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:12px;text-align:center}
+.bar{position:fixed;inset-inline:0;bottom:0;z-index:15;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.bar-in{max-width:620px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.bar .tot{font-size:13px;color:var(--muted)} .bar .tot b{color:var(--ink);font-size:16px}
+.btn{height:46px;padding:0 18px;border-radius:12px;background:var(--pri);color:#fff;font-weight:800;font-size:15px}
+.btn:disabled{opacity:.5}
+.btn.ghost{background:var(--grey-soft);color:var(--ink)}
+.btn.block{width:100%}
+.bar .btn{margin-inline-start:auto}
+.prog{height:6px;border-radius:99px;background:var(--grey-soft);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--pri2);border-radius:99px}
+/* login */
+.login{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,#0f766e,#134e4a)}
+.login .card{width:100%;max-width:380px;padding:24px}
+.login h1{margin:10px 0 2px;font-size:22px;direction:ltr;text-align:center}
+.login p{margin:0 0 18px;color:var(--muted);text-align:center;font-size:14px}
+.fld{display:block;margin-bottom:12px}
+.fld span{display:block;font-size:13px;font-weight:700;margin-bottom:5px}
+.fld input,.fld select{width:100%;height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 12px;font-size:16px;background:#fbfcfd;outline:none}
+.fld input:focus,.fld select:focus{border-color:var(--pri);background:#fff}
+.fld small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-bottom:8px;text-align:center}
+.demo{margin-top:14px;background:var(--pri-soft);border-radius:12px;padding:10px 12px;font-size:12.5px;color:#134e4a}
+.demo b{direction:ltr;display:inline-block}
+.logo{display:flex;justify-content:center}
+/* sheet */
+.ov{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fd .15s}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .2s ease-out}
+.sheet h3{margin:0 0 12px;font-size:18px}
+.sheet .row{display:flex;gap:8px;margin-top:6px}
+.sheet .row .btn{flex:1}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:-4px auto 12px}
+@keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+@keyframes fd{from{opacity:0}to{opacity:1}}
+.sumday{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sumday:last-of-type{border-bottom:0}
+/* toast */
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:60;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:center;width:max-content;max-width:92vw}
+.t{background:#0f172a;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2);animation:up .2s}
+.t.bad{background:var(--bad)}
+/* dashboard */
+.seg{display:flex;background:var(--grey-soft);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;height:38px;border-radius:9px;font-weight:700;color:var(--muted);font-size:14px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:var(--sh)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stat{background:var(--card);border-radius:12px;box-shadow:var(--sh);padding:10px;text-align:center}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.ok b{color:var(--ok)} .stat.bad b{color:var(--bad)} .stat.warn b{color:var(--warn)}
+.tools{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.tools .fld{margin:0;flex:1;min-width:160px}
+.tools .btn{height:48px}
+.reps{display:flex;flex-direction:column;gap:8px}
+.rep{display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:var(--card);border-radius:12px;box-shadow:var(--sh);padding:12px}
+.rep:active{background:var(--pri-soft)}
+.av{width:40px;height:40px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-weight:800;flex:none}
+.rep .mid{flex:1;min-width:0}
+.rep .nm{font-weight:700}
+.rep .sub{font-size:12px;color:var(--muted);margin-bottom:5px}
+.rep .end{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.chg{font-size:11px;color:var(--warn);font-weight:700}
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--pri);font-weight:700;margin:12px 0 4px;padding:6px 0}
+.dgrid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:760px){.dgrid{grid-template-columns:1fr 1fr}}
+.dblock h4{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:6px}
+.dblock h4 .pill{margin-inline-start:auto}
+.vl{list-style:none;margin:0;padding:0}
+.vl li{display:flex;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.vl li:last-child{border-bottom:0}
+.vl .sub{font-size:12px;color:var(--muted)}
+.vl .ph{font-size:12px;color:var(--pri);font-weight:600;margin-inline-start:auto;text-align:left}
+.log li{font-size:13px}
+.daychips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.daychips button{flex:none;background:var(--card);box-shadow:var(--sh);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700;border:2px solid transparent}
+.daychips button.on{border-color:var(--pri);color:var(--pri)}
+.section-t{font-size:13px;color:var(--muted);font-weight:700;margin:14px 2px 8px}
+.spin{display:inline-block;width:18px;height:18px;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:middle}
+.loading{text-align:center;padding:50px 0;color:var(--muted)}
+.loading .spin{border-color:var(--line);border-top-color:var(--pri);width:28px;height:28px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading"><span class="spin"></span></div></div>
+<div id="sheet"></div>
+<div id="toast"></div>
+<script>
+/* =====================================================================
+الإعدادات — بعد ما تسوي مشروع Supabase حط الرابط والمفتاح هنا.
+إذا تركتهم فارغين يشتغل التطبيق بوضع تجريبي (Demo) ببيانات وهمية.
+===================================================================== */
+window.MWP_CONFIG = {
+SUPABASE_URL: "https://krszwvitezcekornyzow.supabase.co",
+SUPABASE_ANON_KEY: "sb_publishable_Ic5IoWUUpby6yjOB5z9YEg_SoTg1slm",
+LOGIN_DOMAIN: "myweeklyplan.app"   // لازم يطابق نفس القيمة بسكربت إضافة الحسابات
+};
+</script>
+<script>
+"use strict";
+const CFG = window.MWP_CONFIG;
+const DEMO = !CFG.SUPABASE_URL;
+const DAYS = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس"];
+const LIM = { day: 6, week: 2, month: 4 };
+const DEADLINE = "15:00";   // آخر موعد يوم السبت (بتوقيت بغداد)
+const TZ = "Asia/Baghdad";
+/* ---------------- أدوات التاريخ (YYYY-MM-DD) ---------------- */
+const D = {
+parse: s => new Date(s + "T00:00:00Z"),
+fmt: d => d.toISOString().slice(0, 10),
+add(s, n) { const d = D.parse(s); d.setUTCDate(d.getUTCDate() + n); return D.fmt(d); },
+today: () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()),
+weekStart(s) { const d = D.parse(s); return D.add(s, -((d.getUTCDay() + 1) % 7)); },
+defaultWeek() { const t = D.today(); const ws = D.weekStart(t); return D.parse(t).getUTCDay() === 5 ? D.add(ws, 7) : ws; },
+short(s) { const d = D.parse(s); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); },
+monthStart: s => s.slice(0, 8) + "01",
+monthEnd(s) { const d = D.parse(s); return D.fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
+deadline: ws => new Date(ws + "T" + DEADLINE + ":00+03:00"),
+stamp(iso) {
+return new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit", hour12: true })
+.format(new Date(iso)).replace("am", "ص").replace("pm", "م").replace("AM", "ص").replace("PM", "م");
+},
+dayName(s) { return DAYS[(D.parse(s).getUTCDay() + 1) % 7] || "الجمعة"; }
+};
+const weekDates = ws => DAYS.map((_, i) => D.add(ws, i));
+/* ---------------- أدوات عامة ---------------- */
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => String(s || "").toLowerCase()
+.replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+.replace(/^\s*(د|دكتور|دكتوره)\s*[.\/]?\s*/, "").replace(/\s+/g, " ").trim();
+const $ = s => document.querySelector(s);
+function toast(msg, bad) {
+const el = document.createElement("div"); el.className = "t" + (bad ? " bad" : ""); el.textContent = msg;
+$("#toast").appendChild(el); setTimeout(() => el.remove(), bad ? 3800 : 2200);
+}
+function loadScript(src) {
+return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("تعذر تحميل المكتبة — تأكد من الإنترنت")); document.head.appendChild(s); });
+}
+const initials = n => String(n || "").replace(/^\s*د\.?\s*/, "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "؟";
+const ROLE_AR = { rep: "مندوب", manager: "مدير", admin: "أدمن" };
+/* ---------------- قواعد البلان (نفس القواعد الموجودة بقاعدة البيانات) ---------------- */
+function editableDate(plan, ws, date) {
+const t = D.today();
+if (D.add(ws, 5) < t) return false;                        // أسبوع منتهي
+if (plan && plan.status === "submitted") return date > t;  // بعد الإرسال: الأيام الجاية بس
+return true;
+}
+function usage(items, doctorId, ws, date) {
+const we = D.add(ws, 5), m = date.slice(0, 7);
+let week = 0, month = 0;
+for (const i of items) {
+if (i.doctor_id !== doctorId) continue;
+if (i.visit_date >= ws && i.visit_date <= we) week++;
+if (i.visit_date.slice(0, 7) === m) month++;
+}
+return { week, month };
+}
+function ruleError(items, plan, ws, date, doctorId) {
+if (!editableDate(plan, ws, date)) return plan && plan.status === "submitted" ? "هذا اليوم مقفول" : "هذا الأسبوع منتهي";
+const day = items.filter(i => i.visit_date === date);
+if (day.some(i => i.doctor_id === doctorId)) return "مضاف لهذا اليوم";
+if (day.length >= LIM.day) return "اليوم مكتمل (6 أطباء)";
+const u = usage(items, doctorId, ws, date);
+if (u.week >= LIM.week) return "مضاف مرتين هالأسبوع";
+if (u.month >= LIM.month) return "وصل 4 زيارات هالشهر";
+return null;
+}
+function planState(plan, count, ws) {
+const late = plan && plan.submitted_at && new Date(plan.submitted_at) > D.deadline(ws);
+if (plan && plan.status === "submitted") return late ? { k: "late", t: "أرسل متأخر", c: "p-warn" } : { k: "ok", t: "أرسل ✓", c: "p-ok" };
+const overdue = new Date() > D.deadline(ws);
+if (!count) return overdue ? { k: "none", t: "ما بدا — متأخر", c: "p-bad" } : { k: "none", t: "ما بدا", c: "p-grey" };
+return overdue ? { k: "draft", t: "يعبي — متأخر", c: "p-bad" } : { k: "draft", t: "يعبي", c: "p-warn" };
+}
+/* =====================================================================
+طبقة البيانات — Supabase
+===================================================================== */
+function supaApi() {
+let sb;
+const email = code => String(code).trim().toLowerCase() + "@" + CFG.LOGIN_DOMAIN;
+const chk = ({ data, error }) => {
+if (error) {
+if (error.code === "23505") throw new Error("موجود مسبقاً");
+throw new Error(error.message || "صار خطأ، حاول مرة ثانية");
+}
+return data;
+};
+async function all(build) {  // يجيب كل الصفوف حتى لو أكثر من 1000
+const out = []; let from = 0;
+for (;;) {
+const rows = chk(await build().range(from, from + 999));
+out.push(...rows); if (rows.length < 1000) return out; from += 1000;
+}
+}
+const api = {
+async init() {
+await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+},
+async session() {
+const { data } = await sb.auth.getSession();
+return data.session ? api.profile(data.session.user.id) : null;
+},
+async profile(id) { return chk(await sb.from("profiles").select("*").eq("id", id).single()); },
+async signIn(code, pw) {
+const r = await sb.auth.signInWithPassword({ email: email(code), password: pw });
+if (r.error) throw new Error("الكود أو كلمة السر غلط");
+const p = await api.profile(r.data.user.id);
+if (!p.active) { await sb.auth.signOut(); throw new Error("هذا الحساب موقوف"); }
+return p;
+},
+async signOut() { await sb.auth.signOut(); },
+doctors: repId => all(() => sb.from("doctors").select("*, pharmacy:pharmacies(id,name)").eq("rep_id", repId).order("name")),
+pharmacies: repId => all(() => sb.from("pharmacies").select("*").eq("rep_id", repId).order("name")),
+async addPharmacy(repId, p) { return chk(await sb.from("pharmacies").insert({ rep_id: repId, name: p.name, area: p.area || null }).select().single()); },
+async addDoctor(repId, d) { return chk(await sb.from("doctors").insert({ rep_id: repId, ...d }).select("*, pharmacy:pharmacies(id,name)").single()); },
+async plan(repId, ws) { return chk(await sb.from("plans").select("*").eq("rep_id", repId).eq("week_start", ws).maybeSingle()); },
+async ensurePlan(repId, ws) {
+const p = await api.plan(repId, ws); if (p) return p;
+return chk(await sb.from("plans").insert({ rep_id: repId, week_start: ws }).select().single());
+},
+items: (repId, from, to) => all(() => sb.from("plan_items").select("*").eq("rep_id", repId).gte("visit_date", from).lte("visit_date", to)),
+async addItem(repId, planId, date, doctor) {
+return chk(await sb.from("plan_items").insert({ rep_id: repId, plan_id: planId, visit_date: date, doctor_id: doctor.id, pharmacy_id: doctor.pharmacy_id || null }).select().single());
+},
+async removeItem(id) { chk(await sb.from("plan_items").delete().eq("id", id)); },
+async submit(planId) { return chk(await sb.from("plans").update({ status: "submitted" }).eq("id", planId).select().single()); },
+team: () => all(() => sb.from("profiles").select("*").order("full_name")),
+async week(ws) {
+const we = D.add(ws, 5);
+const plans = await all(() => sb.from("plans").select("*").eq("week_start", ws));
+const items = await all(() => sb.from("plan_items").select("*, doctor:doctors(name,specialty,area), pharmacy:pharmacies(name)").gte("visit_date", ws).lte("visit_date", we).order("created_at"));
+const ids = plans.filter(p => p.status === "submitted").map(p => p.id);
+let changes = [];
+for (let i = 0; i < ids.length; i += 150)
+changes.push(...await all(() => sb.from("plan_changes").select("*").in("plan_id", ids.slice(i, i + 150)).order("changed_at", { ascending: false })));
+return { plans, items, changes };
+}
+};
+return api;
+}
+/* =====================================================================
+طبقة البيانات — الوضع التجريبي (بالذاكرة، تنمسح وية تحديث الصفحة)
+===================================================================== */
+function demoApi() {
+const db = seedDemo();
+let me = null;
+const uid = () => Math.random().toString(36).slice(2, 11);
+const cp = x => JSON.parse(JSON.stringify(x));
+const fail = m => { throw new Error(m); };
+const wait = () => new Promise(r => setTimeout(r, 120));
+const withPh = d => ({ ...d, pharmacy: db.pharmacies.find(p => p.id === d.pharmacy_id) || null });
+const canSee = id => me && (me.id === id || me.role === "admin" || db.profiles.find(p => p.id === id)?.manager_id === me.id);
+const logChange = (plan, action, it) => {
+if (plan.status === "submitted")
+db.changes.unshift({ id: uid(), plan_id: plan.id, rep_id: plan.rep_id, action, visit_date: it.visit_date, doctor_name: db.doctors.find(d => d.id === it.doctor_id)?.name, changed_at: new Date().toISOString() });
+};
+const api = {
+async init() {},
+async session() { return me && cp(me); },
+async signIn(code, pw) {
+await wait();
+const p = db.profiles.find(p => p.code === String(code).trim().toLowerCase());
+if (!p || pw !== "1234") fail("الكود أو كلمة السر غلط");
+me = p; return cp(p);
+},
+async signOut() { me = null; },
+async doctors(repId) { await wait(); return cp(db.doctors.filter(d => d.rep_id === repId).map(withPh)); },
+async pharmacies(repId) { return cp(db.pharmacies.filter(p => p.rep_id === repId)); },
+async addPharmacy(repId, p) {
+if (db.pharmacies.some(x => x.rep_id === repId && norm(x.name) === norm(p.name))) fail("موجود مسبقاً");
+const x = { id: uid(), rep_id: repId, name: p.name, area: p.area || null }; db.pharmacies.push(x); return cp(x);
+},
+async addDoctor(repId, d) {
+if (db.doctors.some(x => x.rep_id === repId && norm(x.name) === norm(d.name))) fail("موجود مسبقاً");
+const x = { id: uid(), rep_id: repId, ...d }; db.doctors.push(x); return cp(withPh(x));
+},
+async plan(repId, ws) { return cp(db.plans.find(p => p.rep_id === repId && p.week_start === ws) || null); },
+async ensurePlan(repId, ws) {
+let p = db.plans.find(p => p.rep_id === repId && p.week_start === ws);
+if (!p) { p = { id: uid(), rep_id: repId, week_start: ws, status: "draft", submitted_at: null }; db.plans.push(p); }
+return cp(p);
+},
+async items(repId, from, to) { await wait(); return cp(db.items.filter(i => i.rep_id === repId && i.visit_date >= from && i.visit_date <= to)); },
+async addItem(repId, planId, date, doctor) {
+await wait();
+const plan = db.plans.find(p => p.id === planId);
+const e = ruleError(db.items.filter(i => i.rep_id === repId), plan, plan.week_start, date, doctor.id);
+if (e) fail(e);
+const it = { id: uid(), plan_id: planId, rep_id: repId, visit_date: date, doctor_id: doctor.id, pharmacy_id: doctor.pharmacy_id || null, created_at: new Date().toISOString() };
+db.items.push(it); logChange(plan, "add", it); return cp(it);
+},
+async removeItem(id) {
+await wait();
+const it = db.items.find(i => i.id === id); if (!it) return;
+const plan = db.plans.find(p => p.id === it.plan_id);
+if (!editableDate(plan, plan.week_start, it.visit_date)) fail("هذا اليوم مقفول");
+db.items = db.items.filter(i => i.id !== id); logChange(plan, "remove", it);
+},
+async submit(planId) {
+await wait();
+const p = db.plans.find(p => p.id === planId);
+if (p.status !== "submitted") { p.status = "submitted"; p.submitted_at = new Date().toISOString(); }
+return cp(p);
+},
+async team() { return cp(db.profiles.filter(p => canSee(p.id))); },
+async week(ws) {
+await wait();
+const we = D.add(ws, 5);
+const plans = db.plans.filter(p => p.week_start === ws && canSee(p.rep_id));
+const items = db.items.filter(i => i.visit_date >= ws && i.visit_date <= we && canSee(i.rep_id)).map(i => ({
+...i, doctor: db.doctors.find(d => d.id === i.doctor_id), pharmacy: db.pharmacies.find(p => p.id === i.pharmacy_id) || null
+}));
+const ids = new Set(plans.map(p => p.id));
+return cp({ plans, items, changes: db.changes.filter(c => ids.has(c.plan_id)) });
+}
+};
+return api;
+}
+function seedDemo() {
+let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+const pick = a => a[Math.floor(rnd() * a.length)];
+// الفريق الحقيقي (Central Region) — الأطباء والصيدليات بالنسخة التجريبية وهمية
+const TEAM = [
+["manager1","Manager One","manager",null,"Baghdad"],
+["rep1","Rep One","rep","manager1","Baghdad"],["rep2","Rep Two","rep","manager1","Baghdad"]
+];
+const profiles = [{ id: "admin", code: "admin", full_name: "Admin", role: "admin", manager_id: null, area: "Central Region", active: true }]
+.concat(TEAM.map(([code, name, role, mgr, prov]) => ({ id: code, code, full_name: name, role, manager_id: mgr, area: prov, active: true })));
+const first = ["أحمد","سارة","محمد","هدى","علي","مريم","حسين","رغد","كرار","آيات","عمر","شهد","ياسر","دعاء","مهند","فاطمة","زيد","رنا","باسم","سجى","ليث","إسراء"];
+const fam = ["الربيعي","الجبوري","العبيدي","التميمي","الخفاجي","الدليمي","الموسوي","السامرائي","الزبيدي","الشمري","الكبيسي","العزاوي","الحلي","البياتي","الساعدي","الكعبي"];
+const spec = ["باطنية","أطفال","نسائية","قلبية","جلدية","عظام","أنف وأذن وحنجرة","عيون","أعصاب","طب عام","مفاصل","جملة عصبية"];
+const phN = ["الشفاء","الحياة","النور","الرحمة","الأمل","دجلة","السلام","الفرات","ابن سينا","الرازي","الزهراء","الهدى"];
+const AREAS = {
+Baghdad: ["المنصور","اليرموك","الكرادة","زيونة","الحارثية","الأعظمية"], Anbar: ["الرمادي","الفلوجة","هيت"],
+Diyala: ["بعقوبة","المقدادية","الخالص"], Babil: ["الحلة","المسيب","المحاويل"],
+Karbala: ["كربلاء المركز","الهندية","الحسينية"], Najaf: ["النجف المركز","الكوفة","المناذرة"]
+};
+const doctors = [], pharmacies = [], plans = [], items = [], changes = [];
+for (const r of profiles.filter(p => p.role === "rep")) {
+const areas = AREAS[r.area] || AREAS.Baghdad;
+const ph = phN.slice().sort(() => rnd() - .5).slice(0, 9).map((n, i) => ({ id: r.id + "~p" + i, rep_id: r.id, name: "صيدلية " + n, area: pick(areas) }));
+pharmacies.push(...ph);
+const used = new Set();
+for (let i = 0; i < 20; i++) {
+let n; do n = "د. " + pick(first) + " " + pick(fam); while (used.has(n)); used.add(n);
+const p = ph[i % ph.length];   // بعض الصيدليات مرتبطة بأكثر من طبيب
+doctors.push({ id: r.id + "~d" + i, rep_id: r.id, name: n, specialty: pick(spec), area: p.area, pharmacy_id: p.id });
+}
+}
+const ws = D.defaultWeek();
+const fill = (repId, status, perDay, lateHours) => {
+const plan = { id: "pl_" + repId, rep_id: repId, week_start: ws, status, submitted_at: null };
+if (status === "submitted") plan.submitted_at = new Date(D.deadline(ws).getTime() + (lateHours * 3600e3)).toISOString();
+plans.push(plan);
+const docs = doctors.filter(d => d.rep_id === repId);
+perDay.forEach((cnt, d) => { for (let k = 0; k < cnt; k++) {
+const doc = docs[(d * 6 + k) % docs.length];
+items.push({ id: plan.id + "_" + d + "_" + k, plan_id: plan.id, rep_id: repId, visit_date: D.add(ws, d), doctor_id: doc.id, pharmacy_id: doc.pharmacy_id, created_at: plan.submitted_at || new Date().toISOString() });
+} });
+return plan;
+};
+const FULL = [6, 6, 6, 6, 6, 6];
+// حالات متنوعة حتى تبين الشاشات
+fill("rep1", "draft", [6, 4], 0);
+const pS = fill("rep2", "submitted", FULL, -5);
+const nm = id => doctors.find(d => d.id === id).name;
+changes.push({ id: "c1", plan_id: pS.id, rep_id: "rep2", action: "remove", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d4"), changed_at: new Date(Date.now() - 3 * 3600e3).toISOString() });
+changes.push({ id: "c2", plan_id: pS.id, rep_id: "rep2", action: "add", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d19"), changed_at: new Date(Date.now() - 3 * 3600e3 + 60e3).toISOString() });
+return { profiles, doctors, pharmacies, plans, items, changes };
+}
+/* =====================================================================
+الحالة والواجهة
+===================================================================== */
+const api = DEMO ? demoApi() : supaApi();
+const S = {
+me: null, ws: D.defaultWeek(), loading: true,
+// المندوب
+day: 0, doctors: [], pharmacies: [], plan: null, items: [], q: "", busy: false,
+// المدير / الأدمن
+team: [], wk: null, view: "list", selRep: null, mgr: "", repQ: "", dashDay: 0
+};
+function render() {
+const app = $("#app");
+if (S.loading) { app.innerHTML = `<div class="loading"><span class="spin"></span></div>`; return; }
+if (!S.me) { app.innerHTML = loginView(); return; }
+app.innerHTML = S.me.role === "rep" ? repView() : dashView();
+if (S.me.role === "rep") renderResults();
+}
+const logo = (sz = 26) => `<svg width="${sz}" height="${sz}" viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="8" width="40" height="36" rx="8" fill="#fff"/><rect x="4" y="8" width="40" height="11" rx="5" fill="#99f6e4"/><rect x="13" y="3" width="4" height="10" rx="2" fill="#fff"/><rect x="31" y="3" width="4" height="10" rx="2" fill="#fff"/><path d="M15 31l6 6 12-13" stroke="#0f766e" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function topBar() {
+return `<header class="top"><div class="top-in">
+<div class="brand">${logo()} My Weekly Plan</div>
+<div class="who"><bdi>${esc(S.me.full_name)}</bdi><button data-act="logout">خروج</button></div>
+</div></header>`;
+}
+function weekBar(extra = "") {
+const we = D.add(S.ws, 5);
+const isRep = S.me.role === "rep";
+const maxWs = D.add(D.defaultWeek(), 7);
+return `<div class="weekbar">
+<button class="nav" data-act="prevWeek" aria-label="الأسبوع السابق">›</button>
+<div class="mid"><div class="lbl">${S.ws === D.defaultWeek() ? "الأسبوع الحالي" : S.ws > D.defaultWeek() ? "الأسبوع الجاي" : "أسبوع سابق"}</div>
+<div class="rng">${DAYS[0]} ${D.short(S.ws)} — ${DAYS[5]} ${D.short(we)}</div>${extra}</div>
+<button class="nav" data-act="nextWeek" aria-label="الأسبوع التالي" ${isRep && S.ws >= maxWs ? "disabled" : ""}>‹</button>
+</div>`;
+}
+/* ---------------- تسجيل الدخول ---------------- */
+function loginView() {
+return `<div class="login"><form class="card" id="loginForm">
+<div class="logo"><div style="background:var(--pri);border-radius:16px;padding:10px;display:inline-flex">${logo(40)}</div></div>
+<h1>My Weekly Plan</h1>
+<p>البلان الأسبوعي للمندوبين</p>
+<label class="fld"><span>الكود</span><input name="code" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" required></label>
+<label class="fld"><span>كلمة السر</span><input name="pw" type="password" autocomplete="current-password" dir="ltr" required></label>
+<div class="err" id="loginErr"></div>
+<button class="btn block" type="submit">دخول</button>
+${DEMO ? `<div class="demo"><b>🧪 نسخة تجريبية</b> — جرّب أي حساب وكلمة السر <b>1234</b>:<br>
+مندوب: <b>rep1</b> (يعبي) · <b>rep2</b> (أرسل)<br>مدير: <b>manager1</b> · أدمن: <b>admin</b><br>
+<span style="opacity:.8">البيانات وهمية وترجع من جديد وية تحديث الصفحة.</span></div>` : ""}
+</form></div>`;
+}
+/* ---------------- شاشة المندوب ---------------- */
+function repLoadRange() { return [D.monthStart(S.ws), D.monthEnd(D.add(S.ws, 5))]; }
+async function loadRep() {
+const [from, to] = repLoadRange();
+const [doctors, pharmacies, plan, items] = await Promise.all([
+api.doctors(S.me.id), api.pharmacies(S.me.id), api.plan(S.me.id, S.ws), api.items(S.me.id, from, to)
+]);
+doctors.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+Object.assign(S, { doctors, pharmacies, plan, items });
+const t = D.today(), idx = weekDates(S.ws).indexOf(t);
+S.day = idx >= 0 ? idx : 0;
+}
+const curDate = () => D.add(S.ws, S.day);
+const dayItems = date => S.items.filter(i => i.visit_date === date).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+const docById = id => S.doctors.find(d => d.id === id);
+const phCount = list => new Set(list.map(i => i.pharmacy_id || docById(i.doctor_id)?.pharmacy_id).filter(Boolean)).size;
+const weekTotal = () => S.items.filter(i => i.visit_date >= S.ws && i.visit_date <= D.add(S.ws, 5)).length;
+function repView() {
+const ws = S.ws, dates = weekDates(ws), t = D.today();
+const st = planState(S.plan, weekTotal(), ws);
+const dl = D.deadline(ws);
+let note;
+if (S.plan?.status === "submitted") note = `<p class="note">انرسل ${D.stamp(S.plan.submitted_at)} — تكدر تعدل الأيام الجاية بس</p>`;
+else if (D.add(ws, 5) < t) note = `<p class="note">هذا الأسبوع منتهي</p>`;
+else if (new Date() > dl) note = `<p class="note bad">فات آخر موعد (السبت ${D.short(ws)} الساعة 3 العصر) — ارسل بأسرع وقت</p>`;
+else note = `<p class="note">آخر موعد للإرسال: السبت ${D.short(ws)} الساعة 3:00 العصر</p>`;
+const tabs = dates.map((d, i) => {
+const n = dayItems(d).length;
+return `<button class="day ${i === S.day ? "on" : ""} ${d === t ? "today" : ""}" data-act="day" data-i="${i}">
+<div class="dn">${DAYS[i]}</div><div class="dd">${D.short(d)}</div>
+<div class="dc ${n >= LIM.day ? "full" : ""}">${n}/${LIM.day}</div></button>`;
+}).join("");
+const date = curDate(), list = dayItems(date), canEdit = editableDate(S.plan, ws, date);
+const ph = phCount(list);
+const picked = list.length ? `<ol class="picked">${list.map((it, k) => {
+const d = docById(it.doctor_id) || {};
+const phName = S.pharmacies.find(p => p.id === (it.pharmacy_id || d.pharmacy_id))?.name;
+return `<li class="pk"><span class="num">${k + 1}</span>
+<div><div class="nm">${esc(d.name || "—")}</div>
+<div class="sub">${esc([d.specialty, d.area].filter(Boolean).join(" · "))}</div>
+${phName ? `<div class="ph">💊 ${esc(phName)}</div>` : ""}</div>
+${canEdit ? `<button class="rm" data-act="rm" data-id="${it.id}" aria-label="شيل">✕</button>` : ""}</li>`;
+}).join("")}</ol>` : `<div class="empty">${canEdit ? "ما اخترت أطباء لهذا اليوم بعد.<br>ابحث فوق واضغط على الطبيب حتى ينضاف." : "ماكو أطباء بهذا اليوم."}</div>`;
+const search = canEdit
+? (list.length < LIM.day ? `<div class="search"><span class="ic">🔍</span>
+<input id="q" type="search" placeholder="ابحث عن طبيب بالاسم، الاختصاص أو المنطقة" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search">
+<div class="results" id="results"></div></div>`
+: `<div class="lock" style="background:var(--ok-soft);color:var(--ok);font-weight:700">✓ اليوم مكتمل — 6 أطباء</div>`)
+: `<div class="lock">🔒 ${S.plan?.status === "submitted" ? "هذا اليوم مقفول — بعد الإرسال تكدر تعدل الأيام الجاية بس" : "هذا الأسبوع منتهي"}</div>`;
+const total = weekTotal(), weekEditable = D.add(ws, 5) >= t;
+let bar;
+if (S.plan?.status === "submitted") bar = `<div class="tot">المجموع <b>${total}/36</b></div><span class="pill p-ok" style="margin-inline-start:auto">✓ البلان مُرسل</span>`;
+else if (!weekEditable) bar = `<div class="tot">المجموع <b>${total}/36</b></div><span class="pill p-grey" style="margin-inline-start:auto">أسبوع منتهي</span>`;
+else bar = `<div class="tot">المجموع<br><b>${total}/36</b></div><button class="btn" data-act="submitAsk" ${total ? "" : "disabled"}>إرسال البلان</button>`;
+return `${topBar()}<main class="wrap">
+${weekBar(`<div style="margin-top:4px"><span class="pill ${st.c}">${st.t}</span></div>`)}
+${note}
+<div class="days">${tabs}</div>
+<section class="card">
+<div class="dayhead"><h2>${DAYS[S.day]} ${D.short(date)}</h2>
+<div class="meters"><span class="pill ${list.length >= 6 ? "p-ok" : "p-pri"}">👨‍⚕️ ${list.length}/6</span><span class="pill ${ph >= 6 ? "p-ok" : "p-grey"}">💊 ${ph}/6</span></div></div>
+${search}${picked}
+</section>
+</main>
+<div class="bar"><div class="bar-in">${bar}</div></div>`;
+}
+function renderResults() {
+const box = $("#results"); if (!box) return;
+const date = curDate(), qn = norm(S.q);
+const focused = document.activeElement && document.activeElement.id === "q";
+if (!qn && !focused) { box.innerHTML = ""; return; }
+const match = S.doctors.filter(d => !qn || [d.name, d.specialty, d.area, d.pharmacy?.name].some(x => norm(x).includes(qn)));
+const rows = match.slice(0, 40).map(d => {
+const why = ruleError(S.items, S.plan, S.ws, date, d.id);
+const u = usage(S.items, d.id, S.ws, date);
+return `<button class="res" data-act="pick" data-id="${d.id}" ${why ? "disabled" : ""}>
+<span class="plus">${why ? "–" : "+"}</span>
+<span><div class="nm">${esc(d.name)}</div>
+<div class="sub">${esc([d.specialty, d.area].filter(Boolean).join(" · "))}${d.pharmacy ? " · 💊 " + esc(d.pharmacy.name) : ""}</div>
+${why ? `<div class="why">${esc(why)}</div>` : ""}</span>
+<span class="tags"><span class="pill p-grey">أسبوع ${u.week}/2</span><span class="pill p-grey">شهر ${u.month}/4</span></span>
+</button>`;
+}).join("");
+const more = match.length > 40 ? `<div class="empty" style="padding:8px">+${match.length - 40} — اكتب أكثر حتى تضيّق البحث</div>` : "";
+const none = !S.doctors.length ? `<div class="empty" style="padding:10px">ما عندك أطباء بعد — ضيف أول طبيب 👇</div>`
+: (!match.length ? `<div class="empty" style="padding:10px">ما لكيت «${esc(S.q)}»</div>` : "");
+const add = `<button class="res add" data-act="newDoc">＋ إضافة طبيب جديد${S.q.trim() ? `: «${esc(S.q.trim())}»` : ""}</button>`;
+box.innerHTML = none + rows + more + add;
+}
+async function pickDoctor(id) {
+if (S.busy) return;
+const d = docById(id), date = curDate();
+const e = ruleError(S.items, S.plan, S.ws, date, id);
+if (e) return toast(e, true);
+S.busy = true;
+try {
+if (!S.plan) S.plan = await api.ensurePlan(S.me.id, S.ws);
+const it = await api.addItem(S.me.id, S.plan.id, date, d);
+S.items.push(it);
+S.q = "";
+render();
+const n = dayItems(date).length;
+toast(n >= 6 ? "✓ اكتمل اليوم" : `انضاف ${d.name} (${n}/6)`);
+if (n < 6) { const q = $("#q"); if (q) q.focus({ preventScroll: true }); renderResults(); }
+} catch (err) { toast(err.message, true); }
+finally { S.busy = false; }
+}
+async function removeItem(id) {
+if (S.busy) return; S.busy = true;
+try { await api.removeItem(id); S.items = S.items.filter(i => i.id !== id); render(); toast("انشال"); }
+catch (err) { toast(err.message, true); }
+finally { S.busy = false; }
+}
+/* ---------------- نوافذ (Sheets) ---------------- */
+function openSheet(html) { $("#sheet").innerHTML = `<div class="ov" data-act="closeSheetBg"><div class="sheet"><div class="grab"></div>${html}</div></div>`; }
+function closeSheet() { $("#sheet").innerHTML = ""; }
+function newDoctorSheet() {
+const areas = [...new Set([...S.doctors.map(d => d.area), ...S.pharmacies.map(p => p.area)].filter(Boolean))];
+const specs = [...new Set(["باطنية","أطفال","نسائية","قلبية","جلدية","عظام","أنف وأذن وحنجرة","عيون","أعصاب","طب عام","مفاصل","مسالك بولية","جراحة","أسنان", ...S.doctors.map(d => d.specialty)].filter(Boolean))];
+const canEdit = editableDate(S.plan, S.ws, curDate()) && dayItems(curDate()).length < 6;
+openSheet(`<h3>طبيب جديد</h3><form id="docForm">
+<label class="fld"><span>اسم الطبيب *</span><input name="name" required value="${esc(S.q.trim())}" placeholder="مثلاً: د. أحمد الربيعي"></label>
+<label class="fld"><span>الاختصاص</span><input name="specialty" list="specList" placeholder="اختار أو اكتب"></label>
+<label class="fld"><span>المنطقة</span><input name="area" list="areaList" placeholder="اختار أو اكتب"></label>
+<label class="fld"><span>الصيدلية المرتبطة</span><input name="pharmacy" list="phList" placeholder="اختار صيدلية موجودة أو اكتب اسم جديد">
+<small>إذا الصيدلية مرتبطة بطبيب ثاني، اختارها من القائمة.</small></label>
+<datalist id="specList">${specs.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
+<datalist id="areaList">${areas.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
+<datalist id="phList">${S.pharmacies.map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>
+<div class="err" id="docErr"></div>
+<div class="row"><button type="button" class="btn ghost" data-act="closeSheet">إلغاء</button>
+<button class="btn" type="submit">${canEdit ? `حفظ وإضافة ليوم ${DAYS[S.day]}` : "حفظ"}</button></div>
+</form>`);
+setTimeout(() => { const i = document.querySelector('#docForm [name=' + (S.q.trim() ? "specialty" : "name") + ']'); i && i.focus(); }, 60);
+}
+async function saveDoctor(form) {
+if (S.busy) return;
+const f = Object.fromEntries(new FormData(form)), err = $("#docErr");
+const name = f.name.trim();
+if (!name) return (err.textContent = "اكتب اسم الطبيب");
+if (S.doctors.some(d => norm(d.name) === norm(name))) return (err.textContent = "هذا الطبيب موجود بلستتك — ابحث عنه");
+S.busy = true; form.querySelector("[type=submit]").disabled = true;
+try {
+let ph = null; const phName = (f.pharmacy || "").trim();
+if (phName) {
+ph = S.pharmacies.find(p => norm(p.name) === norm(phName));
+if (!ph) { ph = await api.addPharmacy(S.me.id, { name: phName, area: f.area.trim() }); S.pharmacies.push(ph); }
+}
+const doc = await api.addDoctor(S.me.id, { name, specialty: f.specialty.trim() || null, area: f.area.trim() || null, pharmacy_id: ph ? ph.id : null });
+if (!doc.pharmacy && ph) doc.pharmacy = ph;
+S.doctors.push(doc); S.doctors.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+closeSheet(); S.busy = false;
+if (!ruleError(S.items, S.plan, S.ws, curDate(), doc.id)) await pickDoctor(doc.id);
+else { S.q = ""; render(); toast("انحفظ الطبيب"); }
+} catch (e) { err.textContent = e.message; form.querySelector("[type=submit]").disabled = false; }
+finally { S.busy = false; }
+}
+function submitSheet() {
+const dates = weekDates(S.ws), total = weekTotal(), missing = 36 - total;
+openSheet(`<h3>إرسال بلان الأسبوع</h3>
+${dates.map((d, i) => { const l = dayItems(d), n = l.length; return `<div class="sumday"><span>${DAYS[i]} ${D.short(d)}</span>
+<span><span class="pill ${n >= 6 ? "p-ok" : n ? "p-warn" : "p-bad"}">👨‍⚕️ ${n}/6</span> <span class="pill p-grey">💊 ${phCount(l)}</span></span></div>`; }).join("")}
+<p style="margin:12px 0;font-size:14px;${missing ? "color:var(--warn);font-weight:600" : "color:var(--ok);font-weight:700"}">
+${missing ? `⚠️ ناقصك ${missing} طبيب. تكدر ترسل هسه، وبعد الإرسال تكدر تضيف بالأيام الجاية بس.` : "✓ البلان كامل"}</p>
+<div class="row"><button class="btn ghost" data-act="closeSheet">رجوع</button><button class="btn" data-act="submitGo">تأكيد الإرسال</button></div>`);
+}
+async function submitPlan() {
+if (S.busy) return; S.busy = true;
+try {
+if (!S.plan) S.plan = await api.ensurePlan(S.me.id, S.ws);
+S.plan = await api.submit(S.plan.id);
+closeSheet(); render(); toast("✓ انرسل البلان");
+} catch (e) { toast(e.message, true); }
+finally { S.busy = false; }
+}
+/* ---------------- شاشة المدير / الأدمن ---------------- */
+async function loadDash() {
+const [team, wk] = await Promise.all([S.team.length ? S.team : api.team(), api.week(S.ws)]);
+S.team = team; S.wk = wk;
+const idx = weekDates(S.ws).indexOf(D.today()); S.dashDay = idx >= 0 ? idx : 0;
+}
+function repsInScope() {
+let reps = S.team.filter(p => p.role === "rep" && p.active !== false);
+if (S.me.role === "manager") reps = reps.filter(r => r.manager_id === S.me.id);
+if (S.mgr) reps = reps.filter(r => r.manager_id === S.mgr);
+return reps.sort((a, b) => a.full_name.localeCompare(b.full_name, "ar"));
+}
+function repSummary(r) {
+const plan = S.wk.plans.find(p => p.rep_id === r.id) || null;
+const items = S.wk.items.filter(i => i.rep_id === r.id);
+const changes = plan ? S.wk.changes.filter(c => c.plan_id === plan.id) : [];
+return { plan, items, changes, st: planState(plan, items.length, S.ws) };
+}
+const mgrName = id => S.team.find(p => p.id === id)?.full_name || "";
+function dashView() {
+if (S.selRep) return repDetailView();
+const reps = repsInScope(), sums = reps.map(r => ({ r, ...repSummary(r) }));
+const ok = sums.filter(s => s.st.k === "ok" || s.st.k === "late").length;
+const late = sums.filter(s => s.st.k === "late" || ((s.st.k === "draft" || s.st.k === "none") && new Date() > D.deadline(S.ws))).length;
+const not = sums.length - ok;
+const qn = norm(S.repQ);
+const shown = sums.filter(s => !qn || norm(s.r.full_name).includes(qn) || norm(s.r.code).includes(qn));
+const managers = S.team.filter(p => p.role === "manager");
+const tools = `<div class="tools">
+${S.me.role === "admin" ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
+<label class="fld"><input id="repQ" type="search" placeholder="🔍 ابحث عن مندوب" value="${esc(S.repQ)}"></label>
+<button class="btn ghost" data-act="export">⬇ Excel</button></div>`;
+let body;
+if (S.view === "list") {
+body = `<div class="reps">${shown.map(s => {
+const n = s.items.length;
+return `<button class="rep" data-act="openRep" data-id="${s.r.id}"><span class="av">${esc(initials(s.r.full_name))}</span>
+<span class="mid"><div class="nm">${esc(s.r.full_name)}</div>
+<div class="sub"><bdi>${esc(s.r.area || s.r.code)}</bdi>${S.me.role === "admin" ? " · <bdi>" + esc(mgrName(s.r.manager_id)) + "</bdi>" : ""} · ${n}/36 طبيب</div>
+<div class="prog"><i style="width:${Math.min(100, n / 36 * 100)}%"></i></div></span>
+<span class="end"><span class="pill ${s.st.c}">${s.st.t}</span>${s.changes.length ? `<span class="chg">✎ ${s.changes.length} تعديل</span>` : ""}</span></button>`;
+}).join("") || `<div class="empty">ماكو مندوبين</div>`}</div>`;
+} else {
+const dates = weekDates(S.ws), date = dates[S.dashDay];
+body = `<div class="daychips">${dates.map((d, i) => `<button class="${i === S.dashDay ? "on" : ""}" data-act="dashDay" data-i="${i}">${DAYS[i]} ${D.short(d)}</button>`).join("")}</div>
+<div class="dgrid">${shown.map(s => {
+const l = s.items.filter(i => i.visit_date === date);
+return `<div class="card dblock"><h4><span class="av" style="width:30px;height:30px;font-size:12px">${esc(initials(s.r.full_name))}</span>${esc(s.r.full_name)}
+<span class="pill ${l.length >= 6 ? "p-ok" : l.length ? "p-warn" : "p-grey"}">${l.length}/6</span></h4>${visitList(l)}</div>`;
+}).join("") || `<div class="empty">ماكو مندوبين</div>`}</div>`;
+}
+return `${topBar()}<main class="wrap wide">
+${weekBar()}
+<div class="stats"><div class="stat ok"><b>${ok}/${sums.length}</b><span>أرسلوا</span></div>
+<div class="stat bad"><b>${late}</b><span>متأخرين</span></div>
+<div class="stat warn"><b>${not}</b><span>ما أرسلوا</span></div></div>
+<div class="seg"><button class="${S.view === "list" ? "on" : ""}" data-act="view" data-v="list">المندوبين</button>
+<button class="${S.view === "day" ? "on" : ""}" data-act="view" data-v="day">زيارات حسب اليوم</button></div>
+${tools}${body}
+</main>`;
+}
+function visitList(list) {
+if (!list.length) return `<div class="empty" style="padding:8px">ماكو زيارات</div>`;
+return `<ul class="vl">${list.map((i, k) => `<li><span class="num" style="width:22px;height:22px;font-size:11px">${k + 1}</span>
+<span><div>${esc(i.doctor?.name || "—")}</div><div class="sub">${esc([i.doctor?.specialty, i.doctor?.area].filter(Boolean).join(" · "))}</div></span>
+<span class="ph">${i.pharmacy ? "💊 " + esc(i.pharmacy.name) : ""}</span></li>`).join("")}</ul>`;
+}
+function repDetailView() {
+const r = S.team.find(p => p.id === S.selRep), s = repSummary(r), dates = weekDates(S.ws);
+return `${topBar()}<main class="wrap wide">
+<button class="back" data-act="backList">→ رجوع للمندوبين</button>
+${weekBar()}
+<div class="card" style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+<span class="av">${esc(initials(r.full_name))}</span>
+<div style="flex:1"><div style="font-weight:800;font-size:16px">${esc(r.full_name)}</div>
+<div style="font-size:12px;color:var(--muted)"><bdi>${esc(r.code)}</bdi> · <bdi>${esc(mgrName(r.manager_id))}</bdi>${s.plan?.submitted_at ? " · انرسل " + D.stamp(s.plan.submitted_at) : ""}</div></div>
+<div style="text-align:left"><span class="pill ${s.st.c}">${s.st.t}</span><div style="font-size:13px;margin-top:4px;font-weight:700">${s.items.length}/36</div></div>
+</div>
+<div class="dgrid">${dates.map((d, i) => {
+const l = s.items.filter(x => x.visit_date === d);
+const ph = new Set(l.map(x => x.pharmacy_id).filter(Boolean)).size;
+return `<div class="card dblock"><h4>${DAYS[i]} ${D.short(d)}${d === D.today() ? ` <span class="pill p-pri" style="margin:0">اليوم</span>` : ""}
+<span class="pill ${l.length >= 6 ? "p-ok" : l.length ? "p-warn" : "p-grey"}">👨‍⚕️ ${l.length}/6 · 💊 ${ph}</span></h4>${visitList(l)}</div>`;
+}).join("")}</div>
+${s.changes.length ? `<div class="section-t">تعديلات بعد الإرسال (${s.changes.length})</div><div class="card"><ul class="vl log">${s.changes.map(c =>
+`<li><span>${c.action === "add" ? "➕ أضاف" : "➖ شال"} <b>${esc(c.doctor_name || "")}</b> — ${D.dayName(c.visit_date)} ${D.short(c.visit_date)}</span><span class="ph" style="color:var(--muted)">${D.stamp(c.changed_at)}</span></li>`).join("")}</ul></div>` : ""}
+<div style="margin-top:12px"><button class="btn ghost block" data-act="export" data-rep="${r.id}">⬇ تنزيل بلان ${esc(r.full_name)} (Excel)</button></div>
+</main>`;
+}
+function exportCsv(repId) {
+const reps = repId ? S.team.filter(p => p.id === repId) : repsInScope();
+const rows = [["المدير", "المندوب", "الكود", "اليوم", "التاريخ", "الطبيب", "الاختصاص", "المنطقة", "الصيدلية", "حالة البلان"]];
+for (const r of reps) {
+const s = repSummary(r);
+const list = s.items.slice().sort((a, b) => a.visit_date.localeCompare(b.visit_date));
+if (!list.length) rows.push([mgrName(r.manager_id), r.full_name, r.code, "", "", "", "", "", "", s.st.t]);
+for (const i of list) rows.push([mgrName(r.manager_id), r.full_name, r.code, D.dayName(i.visit_date), i.visit_date, i.doctor?.name, i.doctor?.specialty, i.doctor?.area, i.pharmacy?.name, s.st.t]);
+}
+const csv = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+const a = document.createElement("a");
+a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+a.download = `my-weekly-plan_${S.ws}${repId ? "_" + reps[0].code : ""}.csv`;
+document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+if (DEMO) toast("بالنسخة التجريبية ممكن ما ينزل الملف — بالنسخة الحقيقية ينزل Excel");
+}
+/* ---------------- التحميل والتنقل ---------------- */
+async function reload() {
+S.loading = true; render();
+try { S.me.role === "rep" ? await loadRep() : await loadDash(); }
+catch (e) { toast(e.message, true); }
+S.loading = false; render();
+}
+document.addEventListener("click", async e => {
+const el = e.target.closest("[data-act]"); if (!el) return;
+const act = el.dataset.act;
+if (act === "closeSheetBg") { if (e.target === el) closeSheet(); return; }
+switch (act) {
+case "logout": await api.signOut(); Object.assign(S, { me: null, team: [], selRep: null, mgr: "", repQ: "", view: "list", q: "", ws: D.defaultWeek() }); render(); break;
+case "prevWeek": S.ws = D.add(S.ws, -7); S.q = ""; reload(); break;
+case "nextWeek": S.ws = D.add(S.ws, 7); S.q = ""; reload(); break;
+case "day": S.day = +el.dataset.i; S.q = ""; render(); break;
+case "pick": e.preventDefault(); pickDoctor(el.dataset.id); break;
+case "rm": removeItem(el.dataset.id); break;
+case "newDoc": newDoctorSheet(); break;
+case "closeSheet": closeSheet(); break;
+case "submitAsk": submitSheet(); break;
+case "submitGo": submitPlan(); break;
+case "view": S.view = el.dataset.v; render(); break;
+case "dashDay": S.dashDay = +el.dataset.i; render(); break;
+case "openRep": S.selRep = el.dataset.id; render(); scrollTo(0, 0); break;
+case "backList": S.selRep = null; render(); break;
+case "export": exportCsv(el.dataset.rep); break;
+}
+});
+// ما نخلي القائمة تختفي قبل ما ينضغط عليها
+document.addEventListener("mousedown", e => { if (e.target.closest(".res")) e.preventDefault(); });
+document.addEventListener("input", e => {
+if (e.target.id === "q") { S.q = e.target.value; renderResults(); }
+if (e.target.id === "repQ") { S.repQ = e.target.value; const pos = e.target.selectionStart; render(); const i = $("#repQ"); i.focus(); i.setSelectionRange(pos, pos); }
+});
+document.addEventListener("focusin", e => { if (e.target.id === "q") renderResults(); });
+document.addEventListener("focusout", e => { if (e.target.id === "q") setTimeout(() => { if (document.activeElement?.id !== "q" && !S.q) renderResults(); }, 150); });
+document.addEventListener("change", e => { if (e.target.id === "mgrSel") { S.mgr = e.target.value; render(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+document.addEventListener("submit", async e => {
+e.preventDefault();
+if (e.target.id === "loginForm") {
+const f = new FormData(e.target), btn = e.target.querySelector("button[type=submit]");
+btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
+try { S.me = await api.signIn(f.get("code"), f.get("pw")); S.ws = D.defaultWeek(); await reload(); }
+catch (err) { $("#loginErr").textContent = err.message; btn.disabled = false; btn.textContent = "دخول"; }
+}
+if (e.target.id === "docForm") saveDoctor(e.target);
+});
+(async function start() {
+try { await api.init(); S.me = await api.session(); }
+catch (e) { S.loading = false; render(); toast(e.message, true); return; }
+if (S.me) await reload(); else { S.loading = false; render(); }
+if (!DEMO && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
