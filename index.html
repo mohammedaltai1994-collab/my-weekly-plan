@@ -163,6 +163,16 @@ button{cursor:pointer;border:0;background:none}
 .loading{text-align:center;padding:50px 0;color:var(--muted)}
 .loading .spin{border-color:var(--line);border-top-color:var(--pri);width:28px;height:28px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.cls-A{background:#fee2e2;color:#b91c1c}.cls-B{background:#e0f2fe;color:#0369a1}.cls-C{background:var(--grey-soft);color:var(--muted)}
+.linkph{color:var(--pri);font-size:12px;font-weight:700;padding:2px 0}
+.lrow{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;box-shadow:var(--sh);padding:12px;flex-wrap:wrap}
+.lrow .mid{flex:1;min-width:150px}
+.lrow .acts{display:flex;gap:6px;margin-inline-start:auto}
+.btn.sm{height:36px;padding:0 12px;font-size:13px;border-radius:10px}
+.prev{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:12px;margin:8px 0}
+.prev .pr{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.prev .pr:last-child{border-bottom:0}
+.hint{font-size:13px;color:var(--muted);background:var(--grey-soft);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -186,6 +196,8 @@ const CFG = window.MWP_CONFIG;
 const DEMO = !CFG.SUPABASE_URL;
 const DAYS = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس"];
 const LIM = { day: 6, week: 2, month: 4 };
+const CLASS_LIM = { A: 3, B: 2, C: 1 };
+const limitOf = d => CLASS_LIM[d && d.class] || LIM.month;
 const DEADLINE = "15:00";   // آخر موعد يوم السبت (بتوقيت بغداد)
 const TZ = "Asia/Baghdad";
 /* ---------------- أدوات التاريخ (YYYY-MM-DD) ---------------- */
@@ -239,14 +251,15 @@ if (i.visit_date.slice(0, 7) === m) month++;
 }
 return { week, month };
 }
-function ruleError(items, plan, ws, date, doctorId) {
+function ruleError(items, plan, ws, date, doc) {
+const doctorId = doc.id;
 if (!editableDate(plan, ws, date)) return plan && plan.status === "submitted" ? "هذا اليوم مقفول" : "هذا الأسبوع منتهي";
 const day = items.filter(i => i.visit_date === date);
 if (day.some(i => i.doctor_id === doctorId)) return "مضاف لهذا اليوم";
 if (day.length >= LIM.day) return "اليوم مكتمل (6 أطباء)";
 const u = usage(items, doctorId, ws, date);
 if (u.week >= LIM.week) return "مضاف مرتين هالأسبوع";
-if (u.month >= LIM.month) return "وصل 4 زيارات هالشهر";
+if (u.month >= limitOf(doc)) return `وصل حده هالشهر (${limitOf(doc)})`;
 return null;
 }
 function planState(plan, count, ws) {
@@ -294,7 +307,12 @@ if (!p.active) { await sb.auth.signOut(); throw new Error("هذا الحساب �
 return p;
 },
 async signOut() { await sb.auth.signOut(); },
-doctors: repId => all(() => sb.from("doctors").select("*, pharmacy:pharmacies(id,name)").eq("rep_id", repId).order("name")),
+doctors: repId => all(() => sb.from("doctors").select("*, pharmacy:pharmacies(id,name)").eq("rep_id", repId).eq("active", true).order("name")),
+async setDoctorPharmacy(docId, phId) { chk(await sb.from("doctors").update({ pharmacy_id: phId }).eq("id", docId)); },
+lists: month => all(() => sb.from("doctor_lists").select("*").eq("month", month)),
+activeDoctors: () => all(() => sb.from("doctors").select("id, rep_id, name").eq("active", true)),
+async applyList(repId, month, rows) { return chk(await sb.rpc("apply_doctor_list", { p_rep: repId, p_month: month, p_rows: rows })); },
+async noChange(repId, month) { return chk(await sb.rpc("mark_no_change", { p_rep: repId, p_month: month })); },
 pharmacies: repId => all(() => sb.from("pharmacies").select("*").eq("rep_id", repId).order("name")),
 async addPharmacy(repId, p) { return chk(await sb.from("pharmacies").insert({ rep_id: repId, name: p.name, area: p.area || null }).select().single()); },
 async addDoctor(repId, d) { return chk(await sb.from("doctors").insert({ rep_id: repId, ...d }).select("*, pharmacy:pharmacies(id,name)").single()); },
@@ -313,7 +331,7 @@ team: () => all(() => sb.from("profiles").select("*").order("full_name")),
 async week(ws) {
 const we = D.add(ws, 5);
 const plans = await all(() => sb.from("plans").select("*").eq("week_start", ws));
-const items = await all(() => sb.from("plan_items").select("*, doctor:doctors(name,specialty,area), pharmacy:pharmacies(name)").gte("visit_date", ws).lte("visit_date", we).order("created_at"));
+const items = await all(() => sb.from("plan_items").select("*, doctor:doctors(name,specialty,area,class,pharmacy:pharmacies(name)), pharmacy:pharmacies(name)").gte("visit_date", ws).lte("visit_date", we).order("created_at"));
 const ids = plans.filter(p => p.status === "submitted").map(p => p.id);
 let changes = [];
 for (let i = 0; i < ids.length; i += 150)
@@ -326,133 +344,7 @@ return api;
 /* =====================================================================
 طبقة البيانات — الوضع التجريبي (بالذاكرة، تنمسح وية تحديث الصفحة)
 ===================================================================== */
-function demoApi() {
-const db = seedDemo();
-let me = null;
-const uid = () => Math.random().toString(36).slice(2, 11);
-const cp = x => JSON.parse(JSON.stringify(x));
-const fail = m => { throw new Error(m); };
-const wait = () => new Promise(r => setTimeout(r, 120));
-const withPh = d => ({ ...d, pharmacy: db.pharmacies.find(p => p.id === d.pharmacy_id) || null });
-const canSee = id => me && (me.id === id || me.role === "admin" || db.profiles.find(p => p.id === id)?.manager_id === me.id);
-const logChange = (plan, action, it) => {
-if (plan.status === "submitted")
-db.changes.unshift({ id: uid(), plan_id: plan.id, rep_id: plan.rep_id, action, visit_date: it.visit_date, doctor_name: db.doctors.find(d => d.id === it.doctor_id)?.name, changed_at: new Date().toISOString() });
-};
-const api = {
-async init() {},
-async session() { return me && cp(me); },
-async signIn(code, pw) {
-await wait();
-const p = db.profiles.find(p => p.code === String(code).trim().toLowerCase());
-if (!p || pw !== "1234") fail("الكود أو كلمة السر غلط");
-me = p; return cp(p);
-},
-async signOut() { me = null; },
-async doctors(repId) { await wait(); return cp(db.doctors.filter(d => d.rep_id === repId).map(withPh)); },
-async pharmacies(repId) { return cp(db.pharmacies.filter(p => p.rep_id === repId)); },
-async addPharmacy(repId, p) {
-if (db.pharmacies.some(x => x.rep_id === repId && norm(x.name) === norm(p.name))) fail("موجود مسبقاً");
-const x = { id: uid(), rep_id: repId, name: p.name, area: p.area || null }; db.pharmacies.push(x); return cp(x);
-},
-async addDoctor(repId, d) {
-if (db.doctors.some(x => x.rep_id === repId && norm(x.name) === norm(d.name))) fail("موجود مسبقاً");
-const x = { id: uid(), rep_id: repId, ...d }; db.doctors.push(x); return cp(withPh(x));
-},
-async plan(repId, ws) { return cp(db.plans.find(p => p.rep_id === repId && p.week_start === ws) || null); },
-async ensurePlan(repId, ws) {
-let p = db.plans.find(p => p.rep_id === repId && p.week_start === ws);
-if (!p) { p = { id: uid(), rep_id: repId, week_start: ws, status: "draft", submitted_at: null }; db.plans.push(p); }
-return cp(p);
-},
-async items(repId, from, to) { await wait(); return cp(db.items.filter(i => i.rep_id === repId && i.visit_date >= from && i.visit_date <= to)); },
-async addItem(repId, planId, date, doctor) {
-await wait();
-const plan = db.plans.find(p => p.id === planId);
-const e = ruleError(db.items.filter(i => i.rep_id === repId), plan, plan.week_start, date, doctor.id);
-if (e) fail(e);
-const it = { id: uid(), plan_id: planId, rep_id: repId, visit_date: date, doctor_id: doctor.id, pharmacy_id: doctor.pharmacy_id || null, created_at: new Date().toISOString() };
-db.items.push(it); logChange(plan, "add", it); return cp(it);
-},
-async removeItem(id) {
-await wait();
-const it = db.items.find(i => i.id === id); if (!it) return;
-const plan = db.plans.find(p => p.id === it.plan_id);
-if (!editableDate(plan, plan.week_start, it.visit_date)) fail("هذا اليوم مقفول");
-db.items = db.items.filter(i => i.id !== id); logChange(plan, "remove", it);
-},
-async submit(planId) {
-await wait();
-const p = db.plans.find(p => p.id === planId);
-if (p.status !== "submitted") { p.status = "submitted"; p.submitted_at = new Date().toISOString(); }
-return cp(p);
-},
-async team() { return cp(db.profiles.filter(p => canSee(p.id))); },
-async week(ws) {
-await wait();
-const we = D.add(ws, 5);
-const plans = db.plans.filter(p => p.week_start === ws && canSee(p.rep_id));
-const items = db.items.filter(i => i.visit_date >= ws && i.visit_date <= we && canSee(i.rep_id)).map(i => ({
-...i, doctor: db.doctors.find(d => d.id === i.doctor_id), pharmacy: db.pharmacies.find(p => p.id === i.pharmacy_id) || null
-}));
-const ids = new Set(plans.map(p => p.id));
-return cp({ plans, items, changes: db.changes.filter(c => ids.has(c.plan_id)) });
-}
-};
-return api;
-}
-function seedDemo() {
-let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-const pick = a => a[Math.floor(rnd() * a.length)];
-// الفريق الحقيقي (Central Region) — الأطباء والصيدليات بالنسخة التجريبية وهمية
-const TEAM = [
-["manager1","Manager One","manager",null,"Baghdad"],
-["rep1","Rep One","rep","manager1","Baghdad"],["rep2","Rep Two","rep","manager1","Baghdad"]
-];
-const profiles = [{ id: "admin", code: "admin", full_name: "Admin", role: "admin", manager_id: null, area: "Central Region", active: true }]
-.concat(TEAM.map(([code, name, role, mgr, prov]) => ({ id: code, code, full_name: name, role, manager_id: mgr, area: prov, active: true })));
-const first = ["أحمد","سارة","محمد","هدى","علي","مريم","حسين","رغد","كرار","آيات","عمر","شهد","ياسر","دعاء","مهند","فاطمة","زيد","رنا","باسم","سجى","ليث","إسراء"];
-const fam = ["الربيعي","الجبوري","العبيدي","التميمي","الخفاجي","الدليمي","الموسوي","السامرائي","الزبيدي","الشمري","الكبيسي","العزاوي","الحلي","البياتي","الساعدي","الكعبي"];
-const spec = ["باطنية","أطفال","نسائية","قلبية","جلدية","عظام","أنف وأذن وحنجرة","عيون","أعصاب","طب عام","مفاصل","جملة عصبية"];
-const phN = ["الشفاء","الحياة","النور","الرحمة","الأمل","دجلة","السلام","الفرات","ابن سينا","الرازي","الزهراء","الهدى"];
-const AREAS = {
-Baghdad: ["المنصور","اليرموك","الكرادة","زيونة","الحارثية","الأعظمية"], Anbar: ["الرمادي","الفلوجة","هيت"],
-Diyala: ["بعقوبة","المقدادية","الخالص"], Babil: ["الحلة","المسيب","المحاويل"],
-Karbala: ["كربلاء المركز","الهندية","الحسينية"], Najaf: ["النجف المركز","الكوفة","المناذرة"]
-};
-const doctors = [], pharmacies = [], plans = [], items = [], changes = [];
-for (const r of profiles.filter(p => p.role === "rep")) {
-const areas = AREAS[r.area] || AREAS.Baghdad;
-const ph = phN.slice().sort(() => rnd() - .5).slice(0, 9).map((n, i) => ({ id: r.id + "~p" + i, rep_id: r.id, name: "صيدلية " + n, area: pick(areas) }));
-pharmacies.push(...ph);
-const used = new Set();
-for (let i = 0; i < 20; i++) {
-let n; do n = "د. " + pick(first) + " " + pick(fam); while (used.has(n)); used.add(n);
-const p = ph[i % ph.length];   // بعض الصيدليات مرتبطة بأكثر من طبيب
-doctors.push({ id: r.id + "~d" + i, rep_id: r.id, name: n, specialty: pick(spec), area: p.area, pharmacy_id: p.id });
-}
-}
-const ws = D.defaultWeek();
-const fill = (repId, status, perDay, lateHours) => {
-const plan = { id: "pl_" + repId, rep_id: repId, week_start: ws, status, submitted_at: null };
-if (status === "submitted") plan.submitted_at = new Date(D.deadline(ws).getTime() + (lateHours * 3600e3)).toISOString();
-plans.push(plan);
-const docs = doctors.filter(d => d.rep_id === repId);
-perDay.forEach((cnt, d) => { for (let k = 0; k < cnt; k++) {
-const doc = docs[(d * 6 + k) % docs.length];
-items.push({ id: plan.id + "_" + d + "_" + k, plan_id: plan.id, rep_id: repId, visit_date: D.add(ws, d), doctor_id: doc.id, pharmacy_id: doc.pharmacy_id, created_at: plan.submitted_at || new Date().toISOString() });
-} });
-return plan;
-};
-const FULL = [6, 6, 6, 6, 6, 6];
-// حالات متنوعة حتى تبين الشاشات
-fill("rep1", "draft", [6, 4], 0);
-const pS = fill("rep2", "submitted", FULL, -5);
-const nm = id => doctors.find(d => d.id === id).name;
-changes.push({ id: "c1", plan_id: pS.id, rep_id: "rep2", action: "remove", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d4"), changed_at: new Date(Date.now() - 3 * 3600e3).toISOString() });
-changes.push({ id: "c2", plan_id: pS.id, rep_id: "rep2", action: "add", visit_date: D.add(ws, 4), doctor_name: nm("rep2~d19"), changed_at: new Date(Date.now() - 3 * 3600e3 + 60e3).toISOString() });
-return { profiles, doctors, pharmacies, plans, items, changes };
-}
+function demoApi() { throw new Error("demo disabled"); }
 /* =====================================================================
 الحالة والواجهة
 ===================================================================== */
@@ -462,7 +354,8 @@ me: null, ws: D.defaultWeek(), loading: true,
 // المندوب
 day: 0, doctors: [], pharmacies: [], plan: null, items: [], q: "", busy: false,
 // المدير / الأدمن
-team: [], wk: null, view: "list", selRep: null, mgr: "", repQ: "", dashDay: 0
+team: [], wk: null, view: "list", selRep: null, mgr: "", repQ: "", dashDay: 0,
+lists: [], docCount: {}, listMonth: "", listsPending: 0, uploadRep: null, pendingUpload: null
 };
 function render() {
 const app = $("#app");
@@ -542,9 +435,9 @@ const picked = list.length ? `<ol class="picked">${list.map((it, k) => {
 const d = docById(it.doctor_id) || {};
 const phName = S.pharmacies.find(p => p.id === (it.pharmacy_id || d.pharmacy_id))?.name;
 return `<li class="pk"><span class="num">${k + 1}</span>
-<div><div class="nm">${esc(d.name || "—")}</div>
+<div><div class="nm">${esc(d.name || "—")}${d.class ? ` <span class="pill cls-${d.class}">${d.class}</span>` : ""}</div>
 <div class="sub">${esc([d.specialty, d.area].filter(Boolean).join(" · "))}</div>
-${phName ? `<div class="ph">💊 ${esc(phName)}</div>` : ""}</div>
+${phName ? `<div class="ph">💊 ${esc(phName)}</div>` : `<button class="linkph" data-act="linkPh" data-id="${d.id}">＋ ربط صيدلية</button>`}</div>
 ${canEdit ? `<button class="rm" data-act="rm" data-id="${it.id}" aria-label="شيل">✕</button>` : ""}</li>`;
 }).join("")}</ol>` : `<div class="empty">${canEdit ? "ما اخترت أطباء لهذا اليوم بعد.<br>ابحث فوق واضغط على الطبيب حتى ينضاف." : "ماكو أطباء بهذا اليوم."}</div>`;
 const search = canEdit
@@ -577,14 +470,14 @@ const focused = document.activeElement && document.activeElement.id === "q";
 if (!qn && !focused) { box.innerHTML = ""; return; }
 const match = S.doctors.filter(d => !qn || [d.name, d.specialty, d.area, d.pharmacy?.name].some(x => norm(x).includes(qn)));
 const rows = match.slice(0, 40).map(d => {
-const why = ruleError(S.items, S.plan, S.ws, date, d.id);
+const why = ruleError(S.items, S.plan, S.ws, date, d);
 const u = usage(S.items, d.id, S.ws, date);
 return `<button class="res" data-act="pick" data-id="${d.id}" ${why ? "disabled" : ""}>
 <span class="plus">${why ? "–" : "+"}</span>
 <span><div class="nm">${esc(d.name)}</div>
 <div class="sub">${esc([d.specialty, d.area].filter(Boolean).join(" · "))}${d.pharmacy ? " · 💊 " + esc(d.pharmacy.name) : ""}</div>
 ${why ? `<div class="why">${esc(why)}</div>` : ""}</span>
-<span class="tags"><span class="pill p-grey">أسبوع ${u.week}/2</span><span class="pill p-grey">شهر ${u.month}/4</span></span>
+<span class="tags">${d.class ? `<span class="pill cls-${d.class}">${d.class}</span>` : ""}<span class="pill p-grey">شهر ${u.month}/${limitOf(d)}</span><span class="pill p-grey">أسبوع ${u.week}/2</span></span>
 </button>`;
 }).join("");
 const more = match.length > 40 ? `<div class="empty" style="padding:8px">+${match.length - 40} — اكتب أكثر حتى تضيّق البحث</div>` : "";
@@ -596,7 +489,7 @@ box.innerHTML = none + rows + more + add;
 async function pickDoctor(id) {
 if (S.busy) return;
 const d = docById(id), date = curDate();
-const e = ruleError(S.items, S.plan, S.ws, date, id);
+const e = ruleError(S.items, S.plan, S.ws, date, d);
 if (e) return toast(e, true);
 S.busy = true;
 try {
@@ -628,6 +521,7 @@ openSheet(`<h3>طبيب جديد</h3><form id="docForm">
 <label class="fld"><span>اسم الطبيب *</span><input name="name" required value="${esc(S.q.trim())}" placeholder="مثلاً: د. أحمد الربيعي"></label>
 <label class="fld"><span>الاختصاص</span><input name="specialty" list="specList" placeholder="اختار أو اكتب"></label>
 <label class="fld"><span>المنطقة</span><input name="area" list="areaList" placeholder="اختار أو اكتب"></label>
+<label class="fld"><span>Class</span><select name="class"><option value="">بدون (4 زيارات بالشهر)</option><option value="A">A — 3 زيارات بالشهر</option><option value="B">B — زيارتين بالشهر</option><option value="C">C — زيارة وحدة بالشهر</option></select></label>
 <label class="fld"><span>الصيدلية المرتبطة</span><input name="pharmacy" list="phList" placeholder="اختار صيدلية موجودة أو اكتب اسم جديد">
 <small>إذا الصيدلية مرتبطة بطبيب ثاني، اختارها من القائمة.</small></label>
 <datalist id="specList">${specs.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
@@ -652,11 +546,11 @@ if (phName) {
 ph = S.pharmacies.find(p => norm(p.name) === norm(phName));
 if (!ph) { ph = await api.addPharmacy(S.me.id, { name: phName, area: f.area.trim() }); S.pharmacies.push(ph); }
 }
-const doc = await api.addDoctor(S.me.id, { name, specialty: f.specialty.trim() || null, area: f.area.trim() || null, pharmacy_id: ph ? ph.id : null });
+const doc = await api.addDoctor(S.me.id, { name, specialty: f.specialty.trim() || null, area: f.area.trim() || null, class: f.class || null, pharmacy_id: ph ? ph.id : null });
 if (!doc.pharmacy && ph) doc.pharmacy = ph;
 S.doctors.push(doc); S.doctors.sort((a, b) => a.name.localeCompare(b.name, "ar"));
 closeSheet(); S.busy = false;
-if (!ruleError(S.items, S.plan, S.ws, curDate(), doc.id)) await pickDoctor(doc.id);
+if (!ruleError(S.items, S.plan, S.ws, curDate(), doc)) await pickDoctor(doc.id);
 else { S.q = ""; render(); toast("انحفظ الطبيب"); }
 } catch (e) { err.textContent = e.message; form.querySelector("[type=submit]").disabled = false; }
 finally { S.busy = false; }
@@ -683,6 +577,8 @@ finally { S.busy = false; }
 async function loadDash() {
 const [team, wk] = await Promise.all([S.team.length ? S.team : api.team(), api.week(S.ws)]);
 S.team = team; S.wk = wk;
+if (!S.listMonth) S.listMonth = D.monthStart(D.today());
+try { await loadLists(); } catch (e) { S.lists = []; }
 const idx = weekDates(S.ws).indexOf(D.today()); S.dashDay = idx >= 0 ? idx : 0;
 }
 function repsInScope() {
@@ -712,6 +608,7 @@ ${S.me.role === "admin" ? `<label class="fld"><select id="mgrSel"><option value=
 <label class="fld"><input id="repQ" type="search" placeholder="🔍 ابحث عن مندوب" value="${esc(S.repQ)}"></label>
 <button class="btn ghost" data-act="export">⬇ Excel</button></div>`;
 let body;
+if (S.view === "lists") return `${topBar()}<main class="wrap wide">${listsView()}</main>`;
 if (S.view === "list") {
 body = `<div class="reps">${shown.map(s => {
 const n = s.items.length;
@@ -736,7 +633,8 @@ ${weekBar()}
 <div class="stat bad"><b>${late}</b><span>متأخرين</span></div>
 <div class="stat warn"><b>${not}</b><span>ما أرسلوا</span></div></div>
 <div class="seg"><button class="${S.view === "list" ? "on" : ""}" data-act="view" data-v="list">المندوبين</button>
-<button class="${S.view === "day" ? "on" : ""}" data-act="view" data-v="day">زيارات حسب اليوم</button></div>
+<button class="${S.view === "day" ? "on" : ""}" data-act="view" data-v="day">حسب اليوم</button>
+<button class="${S.view === "lists" ? "on" : ""}" data-act="view" data-v="lists">لستة الأطباء${S.listsPending ? ` <span class="pill p-bad" style="padding:1px 7px">${S.listsPending}</span>` : ""}</button></div>
 ${tools}${body}
 </main>`;
 }
@@ -744,7 +642,7 @@ function visitList(list) {
 if (!list.length) return `<div class="empty" style="padding:8px">ماكو زيارات</div>`;
 return `<ul class="vl">${list.map((i, k) => `<li><span class="num" style="width:22px;height:22px;font-size:11px">${k + 1}</span>
 <span><div>${esc(i.doctor?.name || "—")}</div><div class="sub">${esc([i.doctor?.specialty, i.doctor?.area].filter(Boolean).join(" · "))}</div></span>
-<span class="ph">${i.pharmacy ? "💊 " + esc(i.pharmacy.name) : ""}</span></li>`).join("")}</ul>`;
+<span class="ph">${(i.pharmacy || i.doctor?.pharmacy) ? "💊 " + esc((i.pharmacy || i.doctor.pharmacy).name) : ""}</span></li>`).join("")}</ul>`;
 }
 function repDetailView() {
 const r = S.team.find(p => p.id === S.selRep), s = repSummary(r), dates = weekDates(S.ws);
@@ -775,7 +673,7 @@ for (const r of reps) {
 const s = repSummary(r);
 const list = s.items.slice().sort((a, b) => a.visit_date.localeCompare(b.visit_date));
 if (!list.length) rows.push([mgrName(r.manager_id), r.full_name, r.code, "", "", "", "", "", "", s.st.t]);
-for (const i of list) rows.push([mgrName(r.manager_id), r.full_name, r.code, D.dayName(i.visit_date), i.visit_date, i.doctor?.name, i.doctor?.specialty, i.doctor?.area, i.pharmacy?.name, s.st.t]);
+for (const i of list) rows.push([mgrName(r.manager_id), r.full_name, r.code, D.dayName(i.visit_date), i.visit_date, i.doctor?.name, i.doctor?.specialty, i.doctor?.area, (i.pharmacy || i.doctor?.pharmacy)?.name, s.st.t]);
 }
 const csv = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
 const a = document.createElement("a");
@@ -783,6 +681,151 @@ a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })
 a.download = `my-weekly-plan_${S.ws}${repId ? "_" + reps[0].code : ""}.csv`;
 document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 if (DEMO) toast("بالنسخة التجريبية ممكن ما ينزل الملف — بالنسخة الحقيقية ينزل Excel");
+}
+/* ---------------- ربط صيدلية بطبيب (المندوب) ---------------- */
+function linkPhSheet(docId) {
+const d = docById(docId); if (!d) return;
+openSheet(`<h3>صيدلية ${esc(d.name)}</h3><form id="linkForm" data-id="${d.id}">
+<label class="fld"><span>الصيدلية</span><input name="pharmacy" list="phList2" required placeholder="اختار صيدلية موجودة أو اكتب اسم جديد"></label>
+<datalist id="phList2">${S.pharmacies.map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>
+<div class="err" id="linkErr"></div>
+<div class="row"><button type="button" class="btn ghost" data-act="closeSheet">إلغاء</button><button class="btn" type="submit">حفظ</button></div></form>`);
+setTimeout(() => { const i = document.querySelector("#linkForm [name=pharmacy]"); i && i.focus(); }, 60);
+}
+async function saveLinkPh(form) {
+if (S.busy) return;
+const name = new FormData(form).get("pharmacy").trim(); if (!name) return;
+const d = docById(form.dataset.id);
+S.busy = true;
+try {
+let ph = S.pharmacies.find(p => norm(p.name) === norm(name));
+if (!ph) { ph = await api.addPharmacy(S.me.id, { name, area: d.area }); S.pharmacies.push(ph); }
+await api.setDoctorPharmacy(d.id, ph.id);
+d.pharmacy_id = ph.id; d.pharmacy = ph;
+S.items.forEach(i => { if (i.doctor_id === d.id && !i.pharmacy_id) i.pharmacy_id = ph.id; });
+closeSheet(); render(); toast("انربطت الصيدلية");
+} catch (e) { $("#linkErr").textContent = e.message; }
+finally { S.busy = false; }
+}
+/* ---------------- لستة الأطباء الشهرية (المدير / الأدمن) ---------------- */
+const monthLabel = m => { const d = D.parse(m); return ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"][d.getUTCMonth()] + " " + d.getUTCFullYear(); };
+const nextMonth = m => { const d = D.parse(m); return D.fmt(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))); };
+async function loadLists() {
+const [lists, docs] = await Promise.all([api.lists(S.listMonth), api.activeDoctors()]);
+S.lists = lists; S.docCount = {};
+for (const d of docs) S.docCount[d.rep_id] = (S.docCount[d.rep_id] || 0) + 1;
+S.listsPending = S.listMonth === D.monthStart(D.today()) ? repsInScope().filter(r => !lists.some(l => l.rep_id === r.id)).length : 0;
+}
+function listsView() {
+const cur = D.monthStart(D.today()), nxt = nextMonth(cur);
+const reps = repsInScope();
+const late = S.listMonth <= D.today() && D.today() > S.listMonth;   // بعد يوم 1 من الشهر
+const done = reps.filter(r => S.lists.some(l => l.rep_id === r.id)).length;
+const managers = S.team.filter(p => p.role === "manager");
+return `<button class="back" data-act="view" data-v="list">→ رجوع</button>
+<div class="seg" style="margin-top:6px">
+<button class="${S.listMonth === cur ? "on" : ""}" data-act="listMonth" data-m="${cur}">${monthLabel(cur)}</button>
+<button class="${S.listMonth === nxt ? "on" : ""}" data-act="listMonth" data-m="${nxt}">${monthLabel(nxt)}</button></div>
+<div class="stats"><div class="stat ok"><b>${done}/${reps.length}</b><span>جاهزة</span></div>
+<div class="stat ${late ? "bad" : "warn"}"><b>${reps.length - done}</b><span>${late ? "متأخرة" : "بالانتظار"}</span></div>
+<div class="stat"><b>${D.short(S.listMonth)}</b><span>آخر موعد</span></div></div>
+<div class="hint">ارفع ملف Excel بيه عمود <b>Doctor Name</b> وعمود <b>Class</b> (A/B/C)، وتكدر تضيف <b>Specialty</b> و<b>Area</b> و<b>Pharmacy</b>.
+إذا الملف بيه عمود <b>Rep Name</b> أو كل مندوب بشيت باسمه، ينوزع تلقائياً على المندوبين. وإذا اللستة نفسها ما تغيرت، دوس <b>ماكو تحديث</b>.</div>
+<div class="tools">
+${S.me.role === "admin" ? `<label class="fld"><select id="mgrSel"><option value="">كل المدراء</option>${managers.map(m => `<option value="${m.id}" ${S.mgr === m.id ? "selected" : ""}>${esc(m.full_name)}</option>`).join("")}</select></label>` : ""}
+<button class="btn" data-act="uploadAll">⬆ رفع ملف Excel</button></div>
+<div class="reps">${reps.map(r => {
+const l = S.lists.find(x => x.rep_id === r.id), n = S.docCount[r.id] || 0;
+const st = l ? (l.status === "uploaded" ? `<span class="pill p-ok">✓ انرفعت${l.added || l.removed ? ` · +${l.added} −${l.removed}` : ""}</span>` : `<span class="pill p-ok">✓ ماكو تحديث</span>`)
+: `<span class="pill ${late ? "p-bad" : "p-warn"}">${late ? "متأخرة" : "بالانتظار"}</span>`;
+return `<div class="lrow"><span class="av">${esc(initials(r.full_name))}</span>
+<div class="mid"><div style="font-weight:700">${esc(r.full_name)}</div>
+<div style="font-size:12px;color:var(--muted)"><bdi>${esc(r.area || "")}</bdi>${S.me.role === "admin" ? " · <bdi>" + esc(mgrName(r.manager_id)) + "</bdi>" : ""} · ${n} طبيب باللستة الحالية</div>
+<div style="margin-top:5px">${st}</div></div>
+<div class="acts"><button class="btn ghost sm" data-act="uploadRep" data-id="${r.id}">⬆ رفع</button>
+${n ? `<button class="btn ghost sm" data-act="noChange" data-id="${r.id}">ماكو تحديث</button>` : ""}</div></div>`;
+}).join("") || `<div class="empty">ماكو مندوبين</div>`}</div>`;
+}
+async function loadXlsx() {
+if (!window.XLSX) await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+}
+function pickFile(repId) {
+S.uploadRep = repId || null;
+let inp = $("#xlsIn");
+if (!inp) { inp = document.createElement("input"); inp.type = "file"; inp.id = "xlsIn"; inp.accept = ".xlsx,.xls,.csv"; inp.style.display = "none"; document.body.appendChild(inp); }
+inp.value = ""; inp.click();
+}
+// يقرا الإكسل: يلكى صف العناوين ويجمع الأطباء حسب المندوب
+function parseWorkbook(wb) {
+const out = [];   // {repName, rows:[]}
+const hk = h => norm(String(h || "")).replace(/[^a-z؀-ۿ]/g, "");
+const COLS = { name: ["doctorname","doctor","drname","اسمالطبيب","الطبيب"], specialty: ["specialty","speciality","الاختصاص"], cls: ["class","الفئه","الكلاس"],
+area: ["area","المنطقه"], pharmacy: ["pharmacy","الصيدليه"], rep: ["repname","rep","المندوب","اسمالمندوب"] };
+for (const sn of wb.SheetNames) {
+const grid = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "", raw: false });
+const hi = grid.slice(0, 15).findIndex(r => r.some(c => COLS.name.includes(hk(c))));
+if (hi < 0) continue;
+const head = grid[hi].map(hk);
+const ix = k => head.findIndex(h => COLS[k].includes(h));
+const c = { name: ix("name"), specialty: ix("specialty"), cls: ix("cls"), area: ix("area"), pharmacy: ix("pharmacy"), rep: ix("rep") };
+for (const row of grid.slice(hi + 1)) {
+const name = String(row[c.name] || "").trim(); if (!name) continue;
+const repName = (c.rep >= 0 && String(row[c.rep] || "").trim()) || sn;
+let g = out.find(x => x.repName === repName); if (!g) out.push(g = { repName, rows: [] });
+g.rows.push({ name, specialty: c.specialty >= 0 ? String(row[c.specialty] || "").trim() : "", class: c.cls >= 0 ? String(row[c.cls] || "").trim().toUpperCase() : "",
+area: c.area >= 0 ? String(row[c.area] || "").trim() : "", pharmacy: c.pharmacy >= 0 ? String(row[c.pharmacy] || "").trim() : "" });
+}
+}
+return out;
+}
+async function onFile(file) {
+try {
+toast("جاري قراءة الملف…");
+await loadXlsx();
+const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+const groups = parseWorkbook(wb);
+if (!groups.length) return toast("ما لكيت عمود Doctor Name بالملف", true);
+const reps = repsInScope(), docs = await api.activeDoctors();
+const plan = [];
+if (S.uploadRep) {
+plan.push({ rep: reps.find(r => r.id === S.uploadRep) || S.team.find(r => r.id === S.uploadRep), rows: groups.flatMap(g => g.rows) });
+} else {
+for (const g of groups) plan.push({ repName: g.repName, rep: reps.find(r => norm(r.full_name) === norm(g.repName) || norm(r.code) === norm(g.repName)), rows: g.rows });
+}
+for (const x of plan) if (x.rep) {
+const have = new Set(docs.filter(d => d.rep_id === x.rep.id).map(d => norm(d.name)));
+const names = new Set(x.rows.map(r => norm(r.name)));
+x.added = [...names].filter(n => !have.has(n)).length;
+x.removed = [...have].filter(n => !names.has(n)).length;
+x.noClass = x.rows.filter(r => !["A","B","C"].includes(r.class)).length;
+x.noPh = x.rows.filter(r => !r.pharmacy).length;
+}
+S.pendingUpload = plan;
+const ok = plan.filter(x => x.rep);
+openSheet(`<h3>رفع لستة ${monthLabel(S.listMonth)}</h3>
+<div class="prev">${plan.map(x => x.rep ? `<div class="pr"><span><b>${esc(x.rep.full_name)}</b><br><small style="color:var(--muted)">${x.rows.length} طبيب${x.noClass ? ` · ${x.noClass} بدون Class` : ""}${x.noPh ? ` · ${x.noPh} بدون صيدلية` : ""}</small></span>
+<span><span class="pill p-ok">+${x.added}</span> <span class="pill p-bad">−${x.removed}</span></span></div>`
+: `<div class="pr"><span><b>${esc(x.repName)}</b><br><small style="color:var(--bad)">ما لكيت هذا المندوب بفريقك — راح ينترك</small></span><span>${x.rows.length}</span></div>`).join("")}</div>
+<p style="font-size:13px;color:var(--muted);margin:6px 0 12px">+ أطباء جدد · − أطباء ينشالون من لستة المندوب (زياراتهم السابقة تبقى بالسجل). الأطباء الي ضافهم المندوب يدوي يبقون.</p>
+<div class="row"><button class="btn ghost" data-act="closeSheet">إلغاء</button><button class="btn" data-act="confirmUpload" ${ok.length ? "" : "disabled"}>تأكيد الرفع (${ok.length})</button></div>`);
+} catch (e) { toast(e.message || "تعذر قراءة الملف", true); }
+}
+async function confirmUpload() {
+if (S.busy) return; S.busy = true;
+const btn = document.querySelector('[data-act="confirmUpload"]'); if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`; }
+let okN = 0; const errs = [];
+for (const x of (S.pendingUpload || []).filter(x => x.rep)) {
+try { await api.applyList(x.rep.id, S.listMonth, x.rows); okN++; } catch (e) { errs.push(x.rep.full_name + ": " + e.message); }
+}
+S.busy = false; closeSheet(); S.pendingUpload = null;
+await loadLists(); render();
+toast(errs.length ? errs.join(" · ") : `✓ انرفعت ${okN} لستة`, !!errs.length);
+}
+async function markNoChange(repId) {
+if (S.busy) return; S.busy = true;
+try { await api.noChange(repId, S.listMonth); await loadLists(); render(); toast("✓ ماكو تحديث — نفس اللستة"); }
+catch (e) { toast(e.message, true); }
+finally { S.busy = false; }
 }
 /* ---------------- التحميل والتنقل ---------------- */
 async function reload() {
@@ -796,7 +839,7 @@ const el = e.target.closest("[data-act]"); if (!el) return;
 const act = el.dataset.act;
 if (act === "closeSheetBg") { if (e.target === el) closeSheet(); return; }
 switch (act) {
-case "logout": await api.signOut(); Object.assign(S, { me: null, team: [], selRep: null, mgr: "", repQ: "", view: "list", q: "", ws: D.defaultWeek() }); render(); break;
+case "logout": await api.signOut(); Object.assign(S, { me: null, team: [], selRep: null, mgr: "", repQ: "", view: "list", q: "", ws: D.defaultWeek(), lists: [], listMonth: "" }); render(); break;
 case "prevWeek": S.ws = D.add(S.ws, -7); S.q = ""; reload(); break;
 case "nextWeek": S.ws = D.add(S.ws, 7); S.q = ""; reload(); break;
 case "day": S.day = +el.dataset.i; S.q = ""; render(); break;
@@ -811,6 +854,12 @@ case "dashDay": S.dashDay = +el.dataset.i; render(); break;
 case "openRep": S.selRep = el.dataset.id; render(); scrollTo(0, 0); break;
 case "backList": S.selRep = null; render(); break;
 case "export": exportCsv(el.dataset.rep); break;
+case "linkPh": linkPhSheet(el.dataset.id); break;
+case "listMonth": S.listMonth = el.dataset.m; loadLists().then(render); break;
+case "uploadAll": pickFile(null); break;
+case "uploadRep": pickFile(el.dataset.id); break;
+case "noChange": markNoChange(el.dataset.id); break;
+case "confirmUpload": confirmUpload(); break;
 }
 });
 // ما نخلي القائمة تختفي قبل ما ينضغط عليها
@@ -821,7 +870,10 @@ if (e.target.id === "repQ") { S.repQ = e.target.value; const pos = e.target.sele
 });
 document.addEventListener("focusin", e => { if (e.target.id === "q") renderResults(); });
 document.addEventListener("focusout", e => { if (e.target.id === "q") setTimeout(() => { if (document.activeElement?.id !== "q" && !S.q) renderResults(); }, 150); });
-document.addEventListener("change", e => { if (e.target.id === "mgrSel") { S.mgr = e.target.value; render(); } });
+document.addEventListener("change", e => {
+if (e.target.id === "mgrSel") { S.mgr = e.target.value; render(); }
+if (e.target.id === "xlsIn" && e.target.files[0]) onFile(e.target.files[0]);
+});
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 document.addEventListener("submit", async e => {
 e.preventDefault();
@@ -832,6 +884,7 @@ try { S.me = await api.signIn(f.get("code"), f.get("pw")); S.ws = D.defaultWeek(
 catch (err) { $("#loginErr").textContent = err.message; btn.disabled = false; btn.textContent = "دخول"; }
 }
 if (e.target.id === "docForm") saveDoctor(e.target);
+if (e.target.id === "linkForm") saveLinkPh(e.target);
 });
 (async function start() {
 try { await api.init(); S.me = await api.session(); }
