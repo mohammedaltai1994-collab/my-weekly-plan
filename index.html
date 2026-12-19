@@ -210,7 +210,7 @@ LOGIN_DOMAIN: "myweeklyplan.app"   // لازم يطابق نفس القيمة ب
 const CFG = window.MWP_CONFIG;
 const DEMO = !CFG.SUPABASE_URL;
 const DAYS = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس"];
-const APP_VERSION = "2026-12-20-edit";
+const APP_VERSION = "2026-12-20-full";
 const LIM = { day: 8, week: 2, month: 4 };
 const AM_MAX = 6, WEEK = LIM.day * 6;
 const CLASS_LIM = { A: 3, B: 2, C: 1 };
@@ -292,8 +292,10 @@ return null;
 function weekGaps(items, ws, two) {
 return weekDates(ws).map(d => LIM.day - items.filter(i => i.visit_date === d && (!two || shOf(i) === "pm")).length).map(x => Math.max(0, x));
 }
-function planState(plan, count, ws) {
+function planState(plan, count, ws, items, two) {
 const late = plan && plan.submitted_at && new Date(plan.submitted_at) > D.deadline(ws);
+const full = !items || !weekGaps(items, ws, two).some(x => x);
+if (plan && plan.status === "submitted" && !full) return { k: "draft", t: "ناقص — مو كامل", c: "p-bad" };
 if (plan && plan.status === "submitted") return late ? { k: "late", t: "أرسل متأخر", c: "p-warn" } : { k: "ok", t: "أرسل ✓", c: "p-ok" };
 const overdue = new Date() > D.deadline(ws);
 if (!count) return overdue ? { k: "none", t: "ما بدا — متأخر", c: "p-bad" } : { k: "none", t: "ما بدا", c: "p-grey" };
@@ -519,7 +521,7 @@ S.shift = !hasAm && amDays(S.items, S.ws) >= 5 ? "pm" : "am";
 }
 function repView() {
 const ws = S.ws, dates = weekDates(ws), t = D.today();
-const st = planState(S.plan, weekTotal(), ws);
+const st = planState(S.plan, weekTotal(), ws, S.items, isTwo());
 const dl = D.deadline(ws);
 let note;
 if (S.plan?.status === "submitted") note = `<p class="note">انرسل ${D.stamp(S.plan.submitted_at)} — تكدر تعدل الأيام الجاية بس</p>`;
@@ -727,7 +729,7 @@ function repSummary(r) {
 const plan = S.wk.plans.find(p => p.rep_id === r.id) || null;
 const items = S.wk.items.filter(i => i.rep_id === r.id);
 const changes = plan ? S.wk.changes.filter(c => c.plan_id === plan.id) : [];
-return { plan, items, changes, st: planState(plan, items.length, S.ws) };
+return { plan, items, changes, st: planState(plan, items.length, S.ws, items, !!r.two_shifts) };
 }
 const mgrName = id => S.team.find(p => p.id === id)?.full_name || "";
 function dashView() {
