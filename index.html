@@ -72,6 +72,8 @@ button{cursor:pointer;border:0;background:none}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--grey-soft);padding:4px;border-radius:12px;margin-bottom:6px}
 .seg button{border:0;background:transparent;border-radius:9px;height:40px;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;font-family:inherit}
 .seg button.on{background:#fff;color:var(--pri);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.edday{width:100%;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;cursor:pointer;text-align:start}
+.edday:disabled{opacity:.55;cursor:default}
 .shnote{font-size:12px;color:var(--muted);margin:0 2px 10px}
 .day .dc.am{background:transparent;color:var(--muted);font-weight:600}
 .day .dc.am.on{color:var(--pri)}
@@ -208,7 +210,7 @@ LOGIN_DOMAIN: "myweeklyplan.app"   // لازم يطابق نفس القيمة ب
 const CFG = window.MWP_CONFIG;
 const DEMO = !CFG.SUPABASE_URL;
 const DAYS = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس"];
-const APP_VERSION = "2026-12-19-8docs";
+const APP_VERSION = "2026-12-20-edit";
 const LIM = { day: 8, week: 2, month: 4 };
 const AM_MAX = 6, WEEK = LIM.day * 6;
 const CLASS_LIM = { A: 3, B: 2, C: 1 };
@@ -487,6 +489,7 @@ ${DEMO ? `<div class="demo"><b>🧪 نسخة تجريبية</b> — جرّب أ�
 /* ---------------- شاشة المندوب ---------------- */
 function repLoadRange() { return [D.monthStart(S.ws), D.monthEnd(D.add(S.ws, 5))]; }
 async function loadRep() {
+S.editing = false;
 const [from, to] = repLoadRange();
 const [doctors, pharmacies, plan, items] = await Promise.all([
 api.doctors(S.me.id), api.pharmacies(S.me.id), api.plan(S.me.id, S.ws), api.items(S.me.id, from, to)
@@ -531,7 +534,8 @@ const cnt = isTwo()
 return `<button class="day ${i === S.day ? "on" : ""} ${d === t ? "today" : ""}" data-act="day" data-i="${i}">
 <div class="dn">${DAYS[i]}</div><div class="dd">${D.short(d)}</div>${cnt}</button>`;
 }).join("");
-const date = curDate(), list = slotItems(date), canEdit = editableDate(S.plan, ws, date);
+const sub = S.plan?.status === "submitted";
+const date = curDate(), list = slotItems(date), dayOpen = editableDate(S.plan, ws, date), canEdit = dayOpen && (!sub || S.editing);
 const amBlocked = isTwo() && S.shift === "am" && !list.length && amDays(S.items, ws) >= 5;
 const shiftBar = isTwo() ? `<div class="seg">${["am", "pm"].map(k => { const c = dayItems(date).filter(i => shOf(i) === k).length;
 return `<button class="${S.shift === k ? "on" : ""}" data-act="shift" data-s="${k}">${k === "am" ? "☀️" : "🌙"} ${SHIFT_AR[k]} <b>${c}/${k === "am" ? AM_MAX : LIM.day}</b></button>`; }).join("")}</div>
@@ -554,11 +558,14 @@ ${areas.length > 1 ? `<select id="areaSel" class="areasel"><option value="">📍
 <div class="qwrap"><span class="ic">🔍</span><input id="q" type="search" placeholder="${S.area ? "ابحث بأطباء " + esc(S.area) : "ابحث عن طبيب بالاسم، الاختصاص أو المنطقة"}" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search"></div>
 <div class="results" id="results"></div></div>`
 : `<div class="lock" style="background:var(--ok-soft);color:var(--ok);font-weight:700">✓ ${isTwo() ? SHIFT_AR[S.shift] + " مكتمل" : "اليوم مكتمل"} — ${slotCap()} أطباء</div>`)
+: sub && dayOpen ? `<div class="lock" style="background:var(--pri-soft);color:var(--pri)">✎ تريد تغير هذا اليوم؟ اضغط «تعديل البلان» تحت</div>`
 : `<div class="lock">🔒 ${S.plan?.status === "submitted" ? "هذا اليوم مقفول — بعد الإرسال تكدر تعدل الأيام الجاية بس" : "هذا الأسبوع منتهي"}</div>`;
 const total = isTwo() ? weekPm() : weekTotal(), weekEditable = D.add(ws, 5) >= t;
 let bar;
 const amT = isTwo() ? `<br><small>الصبح ${weekTotal() - total}</small>` : "", totL = isTwo() ? "العصر" : "المجموع";
-if (S.plan?.status === "submitted") bar = `<div class="tot">${totL} <b>${total}/${WEEK}</b>${amT}</div><span class="pill p-ok" style="margin-inline-start:auto">✓ البلان مُرسل</span>`;
+const openDays = weekDates(ws).filter(d => editableDate(S.plan, ws, d)).length;
+if (S.plan?.status === "submitted" && S.editing) bar = `<div class="tot">✎ <b>تعديل البلان</b><br><small>كل تعديل يوصل للمدير</small></div><button class="btn" data-act="editDone">✓ خلصت التعديل</button>`;
+else if (S.plan?.status === "submitted") bar = `<div class="tot">${totL} <b>${total}/${WEEK}</b>${amT}<br><span class="pill p-ok">✓ البلان مُرسل</span></div>${openDays ? `<button class="btn ghost" data-act="editAsk" style="margin-inline-start:auto">✎ تعديل البلان</button>` : ""}`;
 else if (!weekEditable) bar = `<div class="tot">${totL} <b>${total}/${WEEK}</b>${amT}</div><span class="pill p-grey" style="margin-inline-start:auto">أسبوع منتهي</span>`;
 else bar = `<div class="tot">${totL}<br><b>${total}/${WEEK}</b>${amT}</div><button class="btn" data-act="submitAsk" ${weekTotal() ? "" : "disabled"}>إرسال البلان</button>`;
 return `${topBar()}<main class="wrap">
@@ -627,7 +634,7 @@ function closeSheet() { $("#sheet").innerHTML = ""; }
 function newDoctorSheet() {
 const areas = [...new Set([...S.doctors.map(d => d.area), ...S.pharmacies.map(p => p.area)].filter(Boolean))];
 const specs = [...new Set(["باطنية","أطفال","نسائية","قلبية","جلدية","عظام","أنف وأذن وحنجرة","عيون","أعصاب","طب عام","مفاصل","مسالك بولية","جراحة","أسنان", ...S.doctors.map(d => d.specialty)].filter(Boolean))];
-const canEdit = editableDate(S.plan, S.ws, curDate()) && slotItems(curDate()).length < slotCap();
+const canEdit = editableDate(S.plan, S.ws, curDate()) && (S.plan?.status !== "submitted" || S.editing) && slotItems(curDate()).length < slotCap();
 openSheet(`<h3>طبيب جديد</h3><form id="docForm">
 <label class="fld"><span>اسم الطبيب *</span><input name="name" required value="${esc(S.q.trim())}" placeholder="مثلاً: د. أحمد الربيعي"></label>
 <label class="fld"><span>الاختصاص</span><input name="specialty" list="specList" placeholder="اختار أو اكتب"></label>
@@ -675,6 +682,21 @@ return `<div class="sumday"><span>${DAYS[i]} ${D.short(d)}</span>
 <p style="margin:12px 0;font-size:14px;${missing ? "color:var(--warn);font-weight:600" : "color:var(--ok);font-weight:700"}">
 ${missing ? `⚠️ ناقصك ${missing} طبيب${two ? " بالعصر" : ""} — ${dates.filter((d, i) => gaps[i]).map(d => DAYS[dates.indexOf(d)]).join("، ")}.<br>لازم تعبي الأسبوع كامل (${LIM.day} أطباء كل يوم${two ? " بالعصر" : ""}) حتى تكدر ترسل.` : "✓ البلان كامل — بعد الإرسال تكدر تعدل الأيام الجاية بس."}</p>
 <div class="row"><button class="btn ghost" data-act="closeSheet">رجوع</button>${missing ? "" : `<button class="btn" data-act="submitGo">تأكيد الإرسال</button>`}</div>`);
+}
+function editSheet() {
+const dates = weekDates(S.ws), two = isTwo();
+openSheet(`<h3>✎ تعديل البلان</h3>
+<p style="margin:0 0 10px;font-size:14px;color:var(--muted)">اختار اليوم اللي تريد تعدله. الأيام اللي فاتت واليوم مقفولة، وكل تعديل يوصل للمدير.</p>
+${dates.map((d, i) => { const open = editableDate(S.plan, S.ws, d), all = dayItems(d), n = two ? all.filter(x => shOf(x) === "pm").length : all.length;
+return `<button class="sumday edday" ${open ? `data-act="editDay" data-i="${i}"` : "disabled"}><span>${DAYS[i]} ${D.short(d)}</span>
+<span>${open ? `<span class="pill ${n >= LIM.day ? "p-ok" : "p-warn"}">👨‍⚕️ ${n}/${LIM.day}</span> <b style="color:var(--pri)">تعديل ›</b>` : `<span class="pill p-grey">🔒 مقفول</span>`}</span></button>`; }).join("")}
+<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="closeSheet">رجوع</button></div>`);
+}
+function editDone() {
+const dates = weekDates(S.ws), gaps = weekGaps(S.items, S.ws, isTwo());
+const short = dates.map((d, i) => editableDate(S.plan, S.ws, d) && gaps[i] ? DAYS[i] : null).filter(Boolean);
+if (short.length) return toast(`كمّل ${LIM.day} أطباء بيوم: ${short.join("، ")}`, true);
+S.editing = false; S.q = ""; render(); toast("✓ انحفظ التعديل");
 }
 async function submitPlan() {
 if (S.busy) return;
@@ -1051,6 +1073,9 @@ case "newDoc": newDoctorSheet(); break;
 case "closeSheet": closeSheet(); break;
 case "submitAsk": submitSheet(); break;
 case "submitGo": submitPlan(); break;
+case "editAsk": editSheet(); break;
+case "editDay": S.editing = true; S.day = +el.dataset.i; S.q = ""; autoShift(); closeSheet(); render(); break;
+case "editDone": editDone(); break;
 case "view": S.view = el.dataset.v; render(); break;
 case "dashDay": S.dashDay = +el.dataset.i; render(); break;
 case "openRep": S.selRep = el.dataset.id; render(); scrollTo(0, 0); break;
